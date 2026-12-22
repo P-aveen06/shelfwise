@@ -43,7 +43,7 @@ test("keeps a missing file with an extension as a 404", async (t) => {
 test("keeps unknown /api paths as JSON 404 even when a web build exists", async (t) => {
     const request = await startWithBuild(t);
 
-    assert.deepEqual(await request("GET", "/api/products"), { status: 404, body: { error: "Not found" } });
+    assert.deepEqual(await request("GET", "/api/nothing-here"), { status: 404, body: { error: "Not found" } });
     assert.deepEqual(await request("GET", "/api"), { status: 404, body: { error: "Not found" } });
 });
 
