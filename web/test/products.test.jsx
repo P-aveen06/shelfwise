@@ -24,6 +24,7 @@ describe("Products module", () => {
     it("exports the Products menu entry at order 10", () => {
         expect(products.menu).toEqual({ label: "Products", to: "/products", order: 10 });
         expect(products.routes[0].path).toBe("/products");
+        expect(products.routes[1].path).toBe("/products/:id");
     });
 
     it("shows an empty list and the add form", async () => {
@@ -88,6 +89,42 @@ describe("Products module", () => {
         expect(screen.getByLabelText("SKU")).toHaveValue("MUG-1");
         expect(screen.getByLabelText("Price")).toHaveValue("8.00");
         expect(screen.getByLabelText("Reorder level")).toHaveValue("2");
+    });
+
+    it("links products to editable detail pages and saves changes", async () => {
+        const updated = { ...mug, priceCents: 1400 };
+        request.mockResolvedValueOnce([mug]).mockResolvedValueOnce(mug).mockResolvedValueOnce(updated).mockResolvedValueOnce([updated]);
+        renderApp("/products", { modules: [products] });
+        fireEvent.click(await screen.findByRole("link", { name: "Blue mug" }));
+        expect(await screen.findByRole("heading", { name: "Blue mug" })).toBeInTheDocument();
+        for (const [label, value] of [["Product name", "Blue mug"], ["SKU", "MUG-1"], ["Price", "12.50"], ["Reorder level", "5"]]) {
+            expect(await screen.findByLabelText(label)).toHaveValue(value);
+        }
+        enter("Price", "14.00");
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByText("Saved")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("PATCH", "/products/1", { name: "Blue mug", sku: "MUG-1", priceCents: 1400, reorderLevel: 5 });
+    });
+
+    it("archives and restores a product", async () => {
+        request.mockResolvedValueOnce(mug).mockResolvedValueOnce({ ...mug, archived: true }).mockResolvedValueOnce({ ...mug, archived: true }).mockResolvedValueOnce({ ...mug, archived: false }).mockResolvedValueOnce(mug);
+        renderApp("/products/1", { modules: [products] });
+        fireEvent.click(await screen.findByRole("button", { name: "Archive product" }));
+        expect(await screen.findByText("This product is archived")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Restore product" }));
+        expect(await screen.findByRole("button", { name: "Archive product" })).toBeInTheDocument();
+        expect(request).toHaveBeenNthCalledWith(2, "PATCH", "/products/1", { archived: true });
+        expect(request).toHaveBeenNthCalledWith(4, "PATCH", "/products/1", { archived: false });
+    });
+
+    it("retains detail values on a rejected save", async () => {
+        request.mockResolvedValueOnce(mug).mockRejectedValueOnce(new Error("SKU already in use"));
+        renderApp("/products/1", { modules: [products] });
+        await screen.findByLabelText("Product name");
+        enter("Product name", "Edited mug");
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("SKU already in use");
+        expect(screen.getByLabelText("Product name")).toHaveValue("Edited mug");
     });
 
     it("displays a rejected list request", async () => {
