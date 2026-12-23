@@ -66,7 +66,12 @@ describe("Stock module", () => {
         renderApp("/stock", { modules: [stock] });
         expect(await screen.findByText("Copper kettle")).toBeInTheDocument();
         expect(screen.getAllByText("Running low")).toHaveLength(2);
+        expect(screen.getByRole("row", { name: /Copper kettle/ })).toHaveTextContent("Running low");
+        expect(screen.getByRole("row", { name: /Below/ })).toHaveTextContent("Running low");
+        expect(screen.getByRole("row", { name: /Above/ })).not.toHaveTextContent("Running low");
         expect(screen.getByRole("link", { name: "Copper kettle" })).toHaveAttribute("href", "/stock/1");
+        expect(screen.getByRole("link", { name: "Below" })).toHaveAttribute("href", "/stock/2");
+        expect(screen.getByRole("link", { name: "Above" })).toHaveAttribute("href", "/stock/3");
     });
 
     it("loads empty and newest-first product history with note fallback", async () => {
@@ -83,8 +88,8 @@ describe("Stock module", () => {
         renderApp("/stock/1", { modules: [stock] });
         expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();
         const rows = screen.getAllByRole("row");
-        expect(rows[1]).toHaveTextContent("out1Adjustment2");
-        expect(rows[2]).toHaveTextContent("in3No note3");
+        expect(rows[1]).toHaveTextContent("out1AdjustmentBalance 2");
+        expect(rows[2]).toHaveTextContent("in3No noteBalance 3");
     });
 
     it("shows history request failures", async () => {

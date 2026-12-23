@@ -18,7 +18,7 @@ const movementColumns = [
     { header: "Type", render: (movement) => movement.type },
     { header: "Quantity", render: (movement) => movement.quantity },
     { header: "Note", render: (movement) => movement.note || "No note" },
-    { header: "Balance", render: (movement) => movement.balance },
+    { header: "Balance", render: (movement) => `Balance ${movement.balance}` },
 ];
 
 function StockPage() {
