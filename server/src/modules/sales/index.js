@@ -17,6 +17,38 @@ export const tables = `
 `;
 
 export function routes(api, db) {
+    api.get("/sales", (_request, response) => {
+        const rows = db.prepare(`
+            SELECT s.id, s.soldOn, COALESCE(SUM(sl.quantity), 0) AS itemCount,
+                COALESCE(SUM(sl.quantity * sl.priceCents), 0) AS totalCents
+            FROM sales s LEFT JOIN sale_lines sl ON sl.saleId = s.id
+            GROUP BY s.id ORDER BY s.soldOn DESC, s.id DESC
+        `).all();
+        response.json(rows.map((row) => ({ ...row, id: Number(row.id), itemCount: Number(row.itemCount), totalCents: Number(row.totalCents) })));
+    });
+
+    api.get("/sales/summary", (request, response) => {
+        const from = readDate(request.query, "from");
+        const to = readDate(request.query, "to");
+        if (from > to) throw badRequest("from must not be after to");
+        const summary = db.prepare(`
+            SELECT COUNT(DISTINCT s.id) AS saleCount,
+                COALESCE(SUM(sl.quantity), 0) AS itemCount,
+                COALESCE(SUM(sl.quantity * sl.priceCents), 0) AS totalCents
+            FROM sales s LEFT JOIN sale_lines sl ON sl.saleId = s.id
+            WHERE s.soldOn >= ? AND s.soldOn <= ?
+        `).get(from, to);
+        response.json({ saleCount: Number(summary.saleCount), itemCount: Number(summary.itemCount), totalCents: Number(summary.totalCents) });
+    });
+
+    api.get("/sales/:id", (request, response) => {
+        const id = readId(request.params, "id");
+        const sale = db.prepare("SELECT id, soldOn FROM sales WHERE id = ?").get(id);
+        if (!sale) throw notFound("Sale not found");
+        const lines = db.prepare("SELECT productId, name, quantity, priceCents FROM sale_lines WHERE saleId = ? ORDER BY id").all(id);
+        response.json({ ...sale, id: Number(sale.id), totalCents: lines.reduce((total, line) => total + line.quantity * line.priceCents, 0), lines });
+    });
+
     api.post("/sales", (request, response) => {
         const rawLines = request.body?.lines;
         if (!Array.isArray(rawLines) || rawLines.length === 0) {

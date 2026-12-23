@@ -49,6 +49,43 @@ test("exact stock succeeds and insufficient later line rolls back every write", 
     assert.equal((await request("GET", `/api/products/${first.id}/movements`)).body.length, 2);
 });
 
+test("lists sales in soldOn and ID order using saved line totals", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual((await request("GET", "/api/sales")).body, []);
+    const item = await product(request, "Listing", 240);
+    await stock(request, item.id, 10);
+    const older = await sale(request, [{ productId: item.id, quantity: 2 }], "2027-01-11");
+    const sameFirst = await sale(request, [{ productId: item.id, quantity: 1 }], "2027-01-12");
+    const sameLast = await sale(request, [{ productId: item.id, quantity: 3 }], "2027-01-12");
+    assert.deepEqual((await request("GET", "/api/sales")).body.map(({ id, soldOn, itemCount, totalCents }) => ({ id, soldOn, itemCount, totalCents })), [
+        { id: sameLast.body.id, soldOn: "2027-01-12", itemCount: 3, totalCents: 720 },
+        { id: sameFirst.body.id, soldOn: "2027-01-12", itemCount: 1, totalCents: 240 },
+        { id: older.body.id, soldOn: "2027-01-11", itemCount: 2, totalCents: 480 },
+    ]);
+});
+
+test("sale detail, summaries, validation and saved prices", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual((await request("GET", "/api/sales/summary?from=2027-01-01&to=2027-01-31")).body, { saleCount: 0, itemCount: 0, totalCents: 0 });
+    const item = await product(request, "Summary", 325);
+    await stock(request, item.id, 5);
+    const before = await sale(request, [{ productId: item.id, quantity: 1 }], "2026-12-31");
+    const first = await sale(request, [{ productId: item.id, quantity: 2 }], "2027-01-01");
+    await sale(request, [{ productId: item.id, quantity: 1 }], "2027-01-31");
+    await sale(request, [{ productId: item.id, quantity: 1 }], "2027-02-01");
+    assert.deepEqual((await request("GET", "/api/sales/summary?from=2027-01-01&to=2027-01-31")).body, { saleCount: 2, itemCount: 3, totalCents: 975 });
+    assert.deepEqual((await request("GET", `/api/sales/${first.body.id}`)).body, { id: first.body.id, soldOn: "2027-01-01", totalCents: 650, lines: [{ productId: item.id, name: item.name, quantity: 2, priceCents: 325 }] });
+    assert.deepEqual(await request("GET", "/api/sales/999999"), { status: 404, body: { error: "Sale not found" } });
+    assert.deepEqual(await request("GET", "/api/sales/summary?to=2027-03-01"), { status: 400, body: { error: "from is required" } });
+    assert.equal((await request("GET", "/api/sales/summary?from=2027-02-30&to=2027-03-01")).status, 400);
+    assert.deepEqual(await request("GET", "/api/sales/summary?from=2027-03-02&to=2027-03-01"), { status: 400, body: { error: "from must not be after to" } });
+    await request("PATCH", `/api/products/${item.id}`, { priceCents: 950 });
+    assert.equal((await request("GET", "/api/sales")).body.find(({ id }) => id === first.body.id).totalCents, 650);
+    assert.equal((await request("GET", `/api/sales/${first.body.id}`)).body.totalCents, 650);
+    assert.equal((await request("GET", "/api/sales/summary?from=2027-01-01&to=2027-01-31")).body.totalCents, 975);
+    assert.equal((await request("GET", `/api/sales/${before.body.id}`)).body.totalCents, 325);
+});
+
 test("validates date, lines, quantity, and product existence", async (t) => {
     const request = await startApp(t);
     const item = await product(request, "Validation", 100);
