@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
+import ActionButton from "../../components/ActionButton.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import Field from "../../components/Field.jsx";
 import Form from "../../components/Form.jsx";
@@ -42,7 +43,54 @@ function CustomersPage() {
     );
 }
 
+function CustomerPage() {
+    const { id } = useParams();
+    const loadCustomer = useCallback(() => request("GET", `/customers/${id}`), [id]);
+    const loadNotes = useCallback(() => request("GET", `/customers/${id}/notes`), [id]);
+    const customerState = useLoad(loadCustomer, [loadCustomer]);
+    const notesState = useLoad(loadNotes, [loadNotes]);
+    const [deleteError, setDeleteError] = useState(null);
+    const notes = [...(notesState.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
+
+    async function addNote(values) {
+        await request("POST", `/customers/${id}/notes`, { date: values.date, text: values.text });
+        notesState.reload();
+    }
+
+    async function deleteNote(note) {
+        setDeleteError(null);
+        await request("DELETE", `/customers/${id}/notes/${note.id}`);
+        notesState.reload();
+    }
+
+    const noteColumns = [
+        { header: "Note", render: (note) => `${note.date} ${note.text} ` },
+    ];
+
+    if (!customerState.data) return <main><Notice>{customerState.error?.message}</Notice></main>;
+    return (
+        <main>
+            <h2>{customerState.data.name}</h2>
+            <p>{customerState.data.phone}</p>
+            {customerState.data.email ? <p>{customerState.data.email}</p> : null}
+            <Notice>{customerState.error?.message}</Notice>
+            <Notice>{notesState.error?.message}</Notice>
+            <Notice>{deleteError?.message}</Notice>
+            <DataTable columns={noteColumns} rows={notes} emptyText="No notes yet" />
+            {notes.map((note) => (
+                <ActionButton key={note.id} variant="danger" onClick={() => deleteNote(note)} onError={setDeleteError}>
+                    Delete note {note.date}
+                </ActionButton>
+            ))}
+            <Form initialValues={{ date: "", text: "" }} submitLabel="Add note" onSubmit={addNote}>
+                <Field label="Note date" name="date" type="date" />
+                <Field label="Note text" name="text" />
+            </Form>
+        </main>
+    );
+}
+
 export default {
     menu: { label: "Customers", to: "/customers", order: 60 },
-    routes: [{ path: "/customers", element: <CustomersPage /> }],
+    routes: [{ path: "/customers", element: <CustomersPage /> }, { path: "/customers/:id", element: <CustomerPage /> }],
 };
