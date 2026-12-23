@@ -12,6 +12,24 @@ export const tables = `
 `;
 
 export function routes(api, db) {
+    api.get("/deliveries/open", (request, response) => {
+        const on = readDate(request.query, "on");
+        const rows = db.prepare(`
+            SELECT id, sender, expectedOn, boxes
+            FROM deliveries
+            WHERE arrivedOn IS NULL
+            ORDER BY expectedOn ASC, id ASC
+        `).all();
+        const onTime = Date.parse(`${on}T00:00:00Z`);
+        response.json(rows.map((row) => ({
+            id: Number(row.id),
+            sender: row.sender,
+            expectedOn: row.expectedOn,
+            boxes: Number(row.boxes),
+            daysLate: Math.max(0, (onTime - Date.parse(`${row.expectedOn}T00:00:00Z`)) / 86400000),
+        })));
+    });
+
     api.get("/deliveries", (_request, response) => {
         const rows = db.prepare(`
             SELECT id, sender, expectedOn, boxes, arrivedOn
