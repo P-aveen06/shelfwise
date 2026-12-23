@@ -87,6 +87,7 @@ describe("Stock module", () => {
         ]);
         renderApp("/stock/1", { modules: [stock] });
         expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();
+        expect(await screen.findByText("Adjustment")).toBeInTheDocument();
         const rows = screen.getAllByRole("row");
         expect(rows[1]).toHaveTextContent("out1AdjustmentBalance 2");
         expect(rows[2]).toHaveTextContent("in3No noteBalance 3");
