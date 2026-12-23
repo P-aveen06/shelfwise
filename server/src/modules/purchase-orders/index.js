@@ -1,4 +1,4 @@
-import { badRequest, notFound } from "../../shared/errors.js";
+import { badRequest, conflict, notFound } from "../../shared/errors.js";
 import { readId, readWholeNumber } from "../../shared/validation.js";
 
 export const tables = `
@@ -53,6 +53,37 @@ export function routes(api, db) {
         const order = getOrder(db, id);
         if (!order) throw notFound("Order not found");
         response.json(order);
+    });
+
+    api.post("/purchase-orders/:id/send", (request, response) => {
+        const id = readId(request.params, "id");
+        const order = db.prepare("SELECT status FROM purchase_orders WHERE id = ?").get(id);
+        if (!order) throw notFound("Order not found");
+        if (order.status !== "draft") throw conflict("Only a draft can be sent");
+        db.prepare("UPDATE purchase_orders SET status = 'sent' WHERE id = ?").run(id);
+        response.json({ status: "sent" });
+    });
+
+    api.post("/purchase-orders/:id/receive", (request, response) => {
+        const id = readId(request.params, "id");
+        const order = db.prepare("SELECT status FROM purchase_orders WHERE id = ?").get(id);
+        if (!order) throw notFound("Order not found");
+        if (order.status !== "sent") throw conflict("Only a sent order can be received");
+        const lines = getLines(db, id);
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            for (const line of lines) {
+                const current = db.prepare("SELECT balance FROM stock_movements WHERE productId = ? ORDER BY id DESC LIMIT 1").get(line.productId)?.balance ?? 0;
+                db.prepare("INSERT INTO stock_movements (productId, type, quantity, note, balance) VALUES (?, 'in', ?, ?, ?)")
+                    .run(line.productId, line.quantity, `Order ${id}`, current + line.quantity);
+            }
+            db.prepare("UPDATE purchase_orders SET status = 'received' WHERE id = ?").run(id);
+            db.exec("COMMIT");
+            response.json({ status: "received" });
+        } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+        }
     });
 
     api.post("/purchase-orders", (request, response) => {
