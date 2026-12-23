@@ -59,6 +59,48 @@ test("returns empty reports and omits unsold products", async (t) => {
     ]);
 });
 
+test("daily report aggregates each inclusive day and fills zero-sales dates", async (t) => {
+    const request = await startApp(t);
+    const item = await product(request, "Daily report tea", 100);
+    await stock(request, item.id, 6);
+    await sale(request, item.id, 2, "2027-01-01");
+    await sale(request, item.id, 1, "2027-01-01");
+    await sale(request, item.id, 3, "2027-01-03");
+    assert.deepEqual((await request("GET", "/api/reports/days?from=2027-01-01&to=2027-01-03")).body, [
+        { date: "2027-01-01", saleCount: 2, totalCents: 300 },
+        { date: "2027-01-02", saleCount: 0, totalCents: 0 },
+        { date: "2027-01-03", saleCount: 1, totalCents: 300 },
+    ]);
+});
+
+test("daily report includes ordered dates across a month boundary", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual((await request("GET", "/api/reports/days?from=2027-01-30&to=2027-02-02")).body, [
+        { date: "2027-01-30", saleCount: 0, totalCents: 0 },
+        { date: "2027-01-31", saleCount: 0, totalCents: 0 },
+        { date: "2027-02-01", saleCount: 0, totalCents: 0 },
+        { date: "2027-02-02", saleCount: 0, totalCents: 0 },
+    ]);
+});
+
+test("daily report accepts 92 days and rejects 93 days", async (t) => {
+    const request = await startApp(t);
+    assert.equal((await request("GET", "/api/reports/days?from=2027-01-01&to=2027-04-02")).status, 200);
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-01-01&to=2027-04-03"), {
+        status: 400, body: { error: "Choose at most 92 days" },
+    });
+});
+
+test("daily report validates required, valid, and ordered dates", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("GET", "/api/reports/days?to=2027-01-03"), { status: 400, body: { error: "from is required" } });
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-01-01"), { status: 400, body: { error: "to is required" } });
+    assert.equal((await request("GET", "/api/reports/days?from=2027-02-30&to=2027-03-01")).status, 400);
+    assert.deepEqual(await request("GET", "/api/reports/days?from=2027-03-02&to=2027-03-01"), {
+        status: 400, body: { error: "from must not be after to" },
+    });
+});
+
 test("validates report date parameters", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await request("GET", "/api/reports/products?to=2027-01-31"), { status: 400, body: { error: "from is required" } });
