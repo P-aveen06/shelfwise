@@ -21,6 +21,7 @@ function ExpensesPage() {
     const loadExpenses = useCallback(() => request("GET", "/expenses"), []);
     const { data: expenses, error, reload } = useLoad(loadExpenses, []);
     const [deleteError, setDeleteError] = useState(null);
+    const [monthSummary, setMonthSummary] = useState(null);
 
     async function addExpense(values) {
         await request("POST", "/expenses", {
@@ -30,6 +31,11 @@ function ExpensesPage() {
             category: values.category,
         });
         reload();
+    }
+
+    async function showMonth(values) {
+        const summary = await request("GET", `/expenses/months/${values.month}`);
+        setMonthSummary(summary);
     }
 
     async function deleteExpense(expense) {
@@ -52,6 +58,21 @@ function ExpensesPage() {
             <Notice>{error?.message}</Notice>
             <Notice>{deleteError?.message}</Notice>
             <DataTable columns={columns} rows={expenses ?? []} emptyText="No expenses yet" />
+            <Form initialValues={{ month: "" }} submitLabel="Show month" onSubmit={showMonth}>
+                <Field label="Month" name="month" />
+            </Form>
+            {monthSummary ? (
+                <section>
+                    {monthSummary.categories.length === 0 ? (
+                        <p>No expenses in {monthSummary.month}</p>
+                    ) : (
+                        <>
+                            <p>Total for {monthSummary.month}: {centsToText(monthSummary.totalCents)}</p>
+                            <p>{monthSummary.categories.map((item) => `${categories.find((category) => category.value === item.category)?.label ?? item.category}: ${centsToText(item.totalCents)}`).join(" ")}</p>
+                        </>
+                    )}
+                </section>
+            ) : null}
             <Form initialValues={{ spentOn: "", amount: "", note: "", category: "rent" }} submitLabel="Add expense" onSubmit={addExpense}>
                 <>
                     <Field label="Date" name="spentOn" type="date" />

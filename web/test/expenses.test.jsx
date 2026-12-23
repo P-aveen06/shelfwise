@@ -55,6 +55,41 @@ describe("Expenses module", () => {
         await waitFor(() => expect(request).toHaveBeenLastCalledWith("GET", "/expenses"));
     });
 
+    it("shows month total and category totals in descending order", async () => {
+        await open();
+        enter("Month", "2027-01");
+        request.mockResolvedValueOnce({ month: "2027-01", totalCents: 94000, categories: [
+            { category: "rent", totalCents: 90000 },
+            { category: "supplies", totalCents: 4000 },
+        ] });
+        fireEvent.click(screen.getByRole("button", { name: "Show month" }));
+        expect(await screen.findByText("Total for 2027-01: 940.00")).toBeInTheDocument();
+        const categoryText = screen.getByText("Rent: 900.00 Supplies: 40.00");
+        expect(categoryText).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("GET", "/expenses/months/2027-01");
+    });
+
+    it("shows empty month and month request errors while retaining the entered month", async () => {
+        await open();
+        enter("Month", "2027-02");
+        request.mockResolvedValueOnce({ month: "2027-02", totalCents: 0, categories: [] });
+        fireEvent.click(screen.getByRole("button", { name: "Show month" }));
+        expect(await screen.findByText("No expenses in 2027-02")).toBeInTheDocument();
+        expect(screen.queryByText("month must look like 2027-01")).not.toBeInTheDocument();
+
+        enter("Month", "2027-13");
+        request.mockRejectedValueOnce(new Error("month must look like 2027-01"));
+        fireEvent.click(screen.getByRole("button", { name: "Show month" }));
+        expect(await screen.findByText("month must look like 2027-01")).toBeInTheDocument();
+        expect(screen.getByLabelText("Month")).toHaveValue("2027-13");
+
+        enter("Month", "2027-03");
+        request.mockRejectedValueOnce(new Error("Month unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "Show month" }));
+        expect(await screen.findByText("Month unavailable")).toBeInTheDocument();
+        expect(screen.getByLabelText("Month")).toHaveValue("2027-03");
+    });
+
     it("deletes only the selected expense and refreshes", async () => {
         const second = { ...firstExpense, id: 2, spentOn: "2027-01-06", amountCents: 2000, note: "Second expense" };
         await open([firstExpense, second]);
