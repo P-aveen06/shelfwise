@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -9,6 +10,7 @@ import { useLoad } from "../../hooks/use-load.js";
 import { centsToText } from "../../format.js";
 
 const columns = [
+    { header: "Sale", render: (sale) => <Link to={`/sales/${sale.id}`}>Sale {sale.id}</Link> },
     { header: "Date", render: (sale) => sale.soldOn },
     { header: "Items", render: (sale) => sale.itemCount },
     { header: "Total", render: (sale) => centsToText(sale.totalCents) },
@@ -23,6 +25,7 @@ function SalesPage() {
     const [lineError, setLineError] = useState(null);
     const [saveError, setSaveError] = useState(null);
     const [soldOn, setSoldOn] = useState("");
+    const [summary, setSummary] = useState(null);
 
     function addLine(values) {
         const product = (products ?? []).find((item) => item.name.toLowerCase() === values.product.trim().toLowerCase());
@@ -56,6 +59,13 @@ function SalesPage() {
             <Notice>{salesError?.message}</Notice>
             <Notice>{productsError?.message}</Notice>
             <DataTable columns={columns} rows={sales ?? []} emptyText="No sales yet" />
+            <Form initialValues={{ from: "", to: "" }} submitLabel="Show totals" onSubmit={async ({ from, to }) => {
+                const totals = await request("GET", `/sales/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+                setSummary(totals);
+            }}>
+                <><Field label="From" name="from" type="date" /><Field label="To" name="to" type="date" /></>
+            </Form>
+            {summary ? <p>{summary.saleCount} {summary.saleCount === 1 ? "sale" : "sales"}. Takings: {centsToText(summary.totalCents)}</p> : null}
             <Field label="Sale date" name="soldOn" value={soldOn} onChange={setSoldOn} />
             <Form initialValues={{ product: "", quantity: "" }} submitLabel="Add line" onSubmit={async (values) => { setLineError(null); addLine(values); }}>
                 {() => <>
@@ -71,4 +81,15 @@ function SalesPage() {
     );
 }
 
-export default { menu: { label: "Sales", to: "/sales", order: 40 }, routes: [{ path: "/sales", element: <SalesPage /> }] };
+function SaleDetailPage() {
+    const { id } = useParams();
+    const loadSale = useCallback(() => request("GET", `/sales/${id}`), [id]);
+    const { data: sale, error } = useLoad(loadSale, [id]);
+    const lineColumns = [
+        { header: "Sale line", render: (line) => `${line.quantity} x ${line.name}` },
+        { header: "Price", render: (line) => centsToText(line.quantity * line.priceCents) },
+    ];
+    return <main><h2>Sale {id}</h2><Notice>{error?.message}</Notice>{sale ? <><p>{sale.soldOn}</p><DataTable columns={lineColumns} rows={sale.lines} emptyText="No lines" /><p>Total: {centsToText(sale.totalCents)}</p></> : null}<Link to="/sales">Back to sales</Link></main>;
+}
+
+export default { menu: { label: "Sales", to: "/sales", order: 40 }, routes: [{ path: "/sales", element: <SalesPage /> }, { path: "/sales/:id", element: <SaleDetailPage /> }] };
