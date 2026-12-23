@@ -1,5 +1,5 @@
-import { badRequest, conflict } from "../../shared/errors.js";
-import { readChoice, readDate, readText, readWholeNumber } from "../../shared/validation.js";
+import { badRequest, conflict, notFound } from "../../shared/errors.js";
+import { readChoice, readDate, readId, readText, readWholeNumber } from "../../shared/validation.js";
 
 export const tables = `
     CREATE TABLE IF NOT EXISTS discounts (
@@ -34,6 +34,28 @@ export function routes(api, db) {
             VALUES (?, ?, ?, ?, ?)
         `).run(code, kind, value, startsOn, endsOn);
         response.status(201).json(db.prepare("SELECT * FROM discounts WHERE id = ?").get(Number(result.lastInsertRowid)));
+    });
+
+    api.post("/discounts/check", (request, response) => {
+        const code = readText(request.body, "code");
+        const totalCents = readWholeNumber(request.body, "totalCents", { min: 0 });
+        const date = readDate(request.body, "date");
+        const discount = db.prepare("SELECT * FROM discounts WHERE code = ?").get(code);
+        if (!discount) throw notFound("Code not found");
+        if ((discount.startsOn !== null && date < discount.startsOn) || (discount.endsOn !== null && date > discount.endsOn)) {
+            throw conflict("Code is not valid on this date");
+        }
+        const discountCents = discount.kind === "percent"
+            ? Math.floor(totalCents * discount.value / 100)
+            : Math.min(totalCents, discount.value);
+        response.json({ code: discount.code, discountCents, payCents: totalCents - discountCents });
+    });
+
+    api.delete("/discounts/:id", (request, response) => {
+        const id = readId(request.params, "id");
+        const result = db.prepare("DELETE FROM discounts WHERE id = ?").run(id);
+        if (result.changes === 0) throw notFound("Code not found");
+        response.status(204).end();
     });
 
     api.get("/discounts", (_request, response) => {

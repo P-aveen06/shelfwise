@@ -42,6 +42,41 @@ test("POST /api/discounts validates kind, values, dates, and code", async (t) =>
     assert.equal((await postDiscount(request, { ...discount, code: "AMOUNT2", kind: "amount", value: 2 })).status, 201);
 });
 
+test("checks discounts, case-insensitively, with whole-cent rounding and amount caps", async (t) => {
+    const request = await startApp(t);
+    await postDiscount(request);
+    assert.deepEqual(await request("POST", "/api/discounts/check", { code: "sPrInG10", totalCents: 2550, date: "2027-03-01" }), {
+        status: 200, body: { code: "SPRING10", discountCents: 255, payCents: 2295 },
+    });
+    await postDiscount(request, { ...discount, code: "ROUND10" });
+    assert.deepEqual((await request("POST", "/api/discounts/check", { code: "ROUND10", totalCents: 1999, date: "2027-03-01" })).body,
+        { code: "ROUND10", discountCents: 199, payCents: 1800 });
+    await postDiscount(request, { code: "AMOUNT100", kind: "amount", value: 100 });
+    await postDiscount(request, { code: "AMOUNT500", kind: "amount", value: 500 });
+    assert.deepEqual((await request("POST", "/api/discounts/check", { code: "AMOUNT100", totalCents: 300, date: "2027-03-01" })).body,
+        { code: "AMOUNT100", discountCents: 100, payCents: 200 });
+    assert.deepEqual((await request("POST", "/api/discounts/check", { code: "AMOUNT500", totalCents: 300, date: "2027-03-01" })).body,
+        { code: "AMOUNT500", discountCents: 300, payCents: 0 });
+});
+
+test("checks date boundaries and unknown codes", async (t) => {
+    const request = await startApp(t);
+    await postDiscount(request, { ...discount, code: "DATED10", startsOn: "2027-03-10", endsOn: "2027-03-11" });
+    const check = (date, code = "DATED10") => request("POST", "/api/discounts/check", { code, totalCents: 1000, date });
+    assert.deepEqual(await check("2027-03-09"), { status: 409, body: { error: "Code is not valid on this date" } });
+    assert.equal((await check("2027-03-10")).status, 200);
+    assert.equal((await check("2027-03-11")).status, 200);
+    assert.deepEqual(await check("2027-03-12"), { status: 409, body: { error: "Code is not valid on this date" } });
+    assert.deepEqual(await check("2027-03-10", "MISSING10"), { status: 404, body: { error: "Code not found" } });
+});
+
+test("deletes a discount and reports a missing code", async (t) => {
+    const request = await startApp(t);
+    const created = await postDiscount(request);
+    assert.equal((await request("DELETE", `/api/discounts/${created.body.id}`)).status, 204);
+    assert.deepEqual(await request("DELETE", `/api/discounts/${created.body.id}`), { status: 404, body: { error: "Code not found" } });
+});
+
 test("codes are uppercase, unique without regard to case, and listed by code", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await request("GET", "/api/discounts"), { status: 200, body: [] });
