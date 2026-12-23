@@ -34,7 +34,7 @@ function ProductsPage() {
         <main>
             <h2>Products</h2>
             <Notice>{error?.message}</Notice>
-            <DataTable columns={columns} rows={data ?? []} emptyText="No products yet" />
+            <DataTable columns={columns} rows={data ?? []} emptyText="No products yet" emptyHint="Add your first product with the form below." />
             <Form initialValues={{ name: "", sku: "", price: "", reorderLevel: "" }} submitLabel="Add product" onSubmit={addProduct}>
                 <Field label="Product name" name="name" />
                 <Field label="SKU" name="sku" />

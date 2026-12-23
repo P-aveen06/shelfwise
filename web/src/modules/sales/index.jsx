@@ -58,7 +58,7 @@ function SalesPage() {
             <h2>Sales</h2>
             <Notice>{salesError?.message}</Notice>
             <Notice>{productsError?.message}</Notice>
-            <DataTable columns={columns} rows={sales ?? []} emptyText="No sales yet" />
+            <DataTable columns={columns} rows={sales ?? []} emptyText="No sales yet" emptyHint="Pick a product below, add it as a line and save the sale." />
             <Form initialValues={{ from: "", to: "" }} submitLabel="Show totals" onSubmit={async ({ from, to }) => {
                 const totals = await request("GET", `/sales/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
                 setSummary(totals);
