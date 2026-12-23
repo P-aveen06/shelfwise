@@ -77,8 +77,8 @@ describe("Stock module", () => {
 
         cleanup();
         request.mockReset().mockResolvedValueOnce({ name: "Copper kettle" }).mockResolvedValueOnce([
-            { id: 2, type: "out", quantity: 1, note: "Adjustment", balance: 2 },
             { id: 1, type: "in", quantity: 3, note: "", balance: 3 },
+            { id: 2, type: "out", quantity: 1, note: "Adjustment", balance: 2 },
         ]);
         renderApp("/stock/1", { modules: [stock] });
         expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();

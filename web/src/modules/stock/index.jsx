@@ -69,12 +69,13 @@ function StockHistoryPage() {
         return { product, movements };
     }, [id]);
     const { data, error } = useLoad(loadHistory, [loadHistory]);
+    const movements = [...(data?.movements ?? [])].sort((first, second) => second.id - first.id);
 
     return (
         <main>
             {data ? <h2>{data.product.name}</h2> : null}
             <Notice>{error?.message}</Notice>
-            <DataTable columns={movementColumns} rows={data?.movements ?? []} emptyText="No movements yet" />
+            <DataTable columns={movementColumns} rows={movements} emptyText="No movements yet" />
         </main>
     );
 }
