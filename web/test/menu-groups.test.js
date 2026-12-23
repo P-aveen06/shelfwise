@@ -30,6 +30,19 @@ describe("groupMenu", () => {
     it("includes only configured pages that are present in the menu", () => {
         expect(groupMenu([listed])).toEqual([{ title: "Shelves", entries: [{ ...listed, picture: "box" }] }]);
     });
+
+    it("keeps sorted Products, Stock, and Suppliers entries in their menu order", () => {
+        const groups = groupMenu([
+            { label: "Products", to: "/products" },
+            { label: "Stock", to: "/stock" },
+            { label: "Suppliers", to: "/suppliers" },
+        ]);
+        expect(groups.map(({ title }) => title)).toEqual(["Shelves", "Buy"]);
+        expect(groups.map(({ entries }) => entries.map(({ label }) => label))).toEqual([
+            ["Products", "Stock"],
+            ["Suppliers"],
+        ]);
+    });
 });
 
 describe("SideMenu pictures and markup", () => {
