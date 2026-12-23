@@ -13,6 +13,17 @@ function DiscountsPage() {
     const loadDiscounts = useCallback(() => request("GET", "/discounts"), []);
     const { data: discounts, error, reload } = useLoad(loadDiscounts, []);
     const [deleteError, setDeleteError] = useState(null);
+    const [checkResult, setCheckResult] = useState(null);
+
+    async function checkDiscount(values) {
+        setCheckResult(null);
+        const result = await request("POST", "/discounts/check", {
+            code: values.code,
+            totalCents: textToCents(values.total),
+            date: values.date,
+        });
+        setCheckResult(result);
+    }
 
     async function addCode(values) {
         const discount = {
@@ -56,6 +67,20 @@ function DiscountsPage() {
                     <Field label="Last day" name="endsOn" type="date" />
                 </>
             </Form>
+            <h3>Try a code</h3>
+            <Form initialValues={{ code: "", total: "", date: "" }} submitLabel="Work out price" onSubmit={checkDiscount}>
+                <>
+                    <Field label="Code to try" name="code" />
+                    <Field label="Purchase total" name="total" inputMode="decimal" />
+                    <Field label="Purchase date" name="date" type="date" />
+                </>
+            </Form>
+            {checkResult ? (
+                <section aria-label="Discount calculation">
+                    <p>Discount: {centsToText(checkResult.discountCents)}</p>
+                    <p>Customer pays: {centsToText(checkResult.payCents)}</p>
+                </section>
+            ) : null}
         </main>
     );
 }
