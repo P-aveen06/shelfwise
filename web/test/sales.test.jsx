@@ -110,5 +110,44 @@ describe("Sales module", () => {
         await loaded([], [sale]);
         expect(screen.getByText("2026-12-23")).toBeInTheDocument();
         expect(screen.getByText("20.00")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Sale 1" })).toHaveAttribute("href", "/sales/1");
+    });
+
+    it("requests date-filtered totals and shows singular and plural counts", async () => {
+        await loaded();
+        request.mockResolvedValueOnce({ saleCount: 1, totalCents: 2500 }).mockResolvedValueOnce({ saleCount: 2, totalCents: 5000 });
+        enter("From", "2026-03-02"); enter("To", "2026-03-02");
+        fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+        expect(await screen.findByText(/1 sale/)).toBeInTheDocument();
+        expect(screen.getByText(/Takings: 25\.00/)).toBeInTheDocument();
+        expect(request).toHaveBeenLastCalledWith("GET", "/sales/summary?from=2026-03-02&to=2026-03-02");
+        enter("From", "2026-03-01"); enter("To", "2026-03-02");
+        fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+        expect(await screen.findByText(/2 sales/)).toBeInTheDocument();
+        expect(screen.getByText(/Takings: 50\.00/)).toBeInTheDocument();
+    });
+
+    it("shows summary API errors and retains entered dates", async () => {
+        await loaded();
+        request.mockRejectedValueOnce(new Error("from is required"));
+        enter("From", "2026-03-01"); enter("To", "2026-03-02");
+        fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("from is required");
+        expect(screen.getByLabelText("From")).toHaveValue("2026-03-01");
+        expect(screen.getByLabelText("To")).toHaveValue("2026-03-02");
+    });
+
+    it("loads each sale detail and reports rejected detail requests", async () => {
+        request.mockResolvedValueOnce({ id: 2, soldOn: "2026-03-04", totalCents: 2500, lines: [{ name: "Violet planter", quantity: 1, priceCents: 2500 }] });
+        renderApp("/sales/2", { modules: [sales] });
+        expect(await screen.findByRole("heading", { name: "Sale 2" })).toBeInTheDocument();
+        expect(screen.getByText("2026-03-04")).toBeInTheDocument();
+        expect(screen.getByText("1 x Violet planter")).toBeInTheDocument();
+        expect(screen.getByText("25.00")).toBeInTheDocument();
+        expect(screen.getByText("Total: 25.00")).toBeInTheDocument();
+        cleanup();
+        request.mockReset().mockRejectedValueOnce(new Error("Sale unavailable"));
+        renderApp("/sales/2", { modules: [sales] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("Sale unavailable");
     });
 });
