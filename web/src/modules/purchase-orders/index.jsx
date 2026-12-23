@@ -63,7 +63,7 @@ function PurchaseOrdersPage() {
     return <main>
         <h2>Purchase orders</h2>
         <Notice>{ordersError?.message}</Notice><Notice>{suppliersError?.message}</Notice><Notice>{productsError?.message}</Notice>
-        <DataTable columns={orderColumns} rows={orders ?? []} emptyText="No purchase orders yet" />
+        <DataTable columns={orderColumns} rows={orders ?? []} emptyText="No purchase orders yet" emptyHint="Choose a supplier, add lines and save the first draft." />
         <Field label="Supplier" name="supplier" value={supplierName} onChange={setSupplierName} suggestions={suppliers?.length ? suppliers.map((item) => item.name) : undefined} />
         <Form initialValues={{ product: "", quantity: "", costPrice: "" }} submitLabel="Add line" onSubmit={addLine}>
             <><Field label="Product" name="product" suggestions={products?.length ? products.map((item) => item.name) : undefined} /><Field label="Quantity" name="quantity" inputMode="numeric" /><Field label="Cost price" name="costPrice" /><Notice>{lineError?.message}</Notice><DataTable columns={lineColumns} rows={lines} emptyText="No lines added" /></>

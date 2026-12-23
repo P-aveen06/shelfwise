@@ -44,7 +44,7 @@ function StockPage() {
             <h2>Stock</h2>
             <Notice>{error?.message}</Notice>
             <Notice>{movementError?.message}</Notice>
-            <DataTable columns={columns} rows={products} emptyText="No products to count" />
+            <DataTable columns={columns} rows={products} emptyText="No products to count" emptyHint="Add what you sell first. Then you count it here." />
             <Form initialValues={{ product: "", quantity: "", note: "" }} submitLabel="Stock in" onSubmit={(values) => move(values, "in")}>
                 {(values) => (
                     <>
