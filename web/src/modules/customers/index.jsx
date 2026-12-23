@@ -64,7 +64,7 @@ function CustomerPage() {
     }
 
     const noteColumns = [
-        { header: "Note", render: (note) => <>{note.date} {note.text}</> },
+        { header: "Note", render: (note) => `${note.date} ${note.text} ` },
     ];
 
     if (!customerState.data) return <main><Notice>{customerState.error?.message}</Notice></main>;

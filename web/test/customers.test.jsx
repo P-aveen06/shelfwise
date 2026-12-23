@@ -150,6 +150,9 @@ describe("Customers module", () => {
         const earlierRow = screen.getByRole("row", { name: "2027-01-03 Earlier note" });
         expect(latestRow).toBeInTheDocument();
         expect(earlierRow).toBeInTheDocument();
+        expect(latestRow.cells[0]).toHaveTextContent("2027-01-04 Likes blue glaze");
+        expect(earlierRow.cells[0]).toHaveTextContent("2027-01-03 Earlier note");
+        expect(latestRow.parentElement).toHaveTextContent("2027-01-04 Likes blue glaze 2027-01-03 Earlier note");
         expect(latestRow.compareDocumentPosition(earlierRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const latestSavedButton = screen.getByRole("button", { name: "Delete note 2027-01-04" });
         const earlierSavedButton = screen.getByRole("button", { name: "Delete note 2027-01-03" });
