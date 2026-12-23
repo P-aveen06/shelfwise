@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -9,6 +10,7 @@ import { useLoad } from "../../hooks/use-load.js";
 import { centsToText, textToCents } from "../../format.js";
 
 const orderColumns = [
+    { header: "Order", render: (order) => <Link to={`/purchase-orders/${order.id}`}>Order {order.id}</Link> },
     { header: "Supplier", render: (order) => order.supplierName },
     { header: "Status", render: (order) => order.status },
     { header: "Total", render: (order) => centsToText(order.totalCents) },
@@ -71,4 +73,40 @@ function PurchaseOrdersPage() {
     </main>;
 }
 
-export default { menu: { label: "Purchase orders", to: "/purchase-orders", order: 50 }, routes: [{ path: "/purchase-orders", element: <PurchaseOrdersPage /> }] };
+function PurchaseOrderDetailPage() {
+    const { id } = useParams();
+    const loadOrder = useCallback(() => request("GET", `/purchase-orders/${id}`), [id]);
+    const { data: order, error, reload } = useLoad(loadOrder, [loadOrder]);
+    const [actionError, setActionError] = useState(null);
+
+    async function act(action) {
+        setActionError(null);
+        try {
+            await request("POST", `/purchase-orders/${id}/${action}`);
+            await reload();
+        } catch (requestError) {
+            setActionError(requestError);
+        }
+    }
+
+    const lineColumns = [
+        { header: "Line", render: (line) => `${line.quantity} x ${line.name}` },
+        { header: "Cost price", render: (line) => centsToText(line.costCents) },
+        { header: "Total", render: (line) => centsToText(line.quantity * line.costCents) },
+    ];
+    return <main>
+        <h2>Order {id}</h2>
+        <Notice>{error?.message}</Notice><Notice>{actionError?.message}</Notice>
+        {order ? <>
+            <p>Supplier: {order.supplierName}</p>
+            <DataTable columns={lineColumns} rows={order.lines} emptyText="No lines" />
+            <p>Total: {centsToText(order.totalCents)}</p>
+            <p>Status: {order.status}</p>
+            {order.status === "draft" ? <ActionButton variant="primary" onClick={() => act("send")}>Send order</ActionButton> : null}
+            {order.status === "sent" ? <ActionButton variant="primary" onClick={() => act("receive")}>Receive order</ActionButton> : null}
+        </> : null}
+        <Link to="/purchase-orders">Back to purchase orders</Link>
+    </main>;
+}
+
+export default { menu: { label: "Purchase orders", to: "/purchase-orders", order: 50 }, routes: [{ path: "/purchase-orders", element: <PurchaseOrdersPage /> }, { path: "/purchase-orders/:id", element: <PurchaseOrderDetailPage /> }] };
