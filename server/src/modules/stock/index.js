@@ -13,6 +13,27 @@ export const tables = `
 `;
 
 export function routes(api, db) {
+    api.get("/stock", (request, response) => {
+        const low = readChoice(request.query, "low", ["true", "false"], { fallback: "false" }) === "true";
+        const stock = db.prepare(`
+            SELECT products.id AS productId, products.name, products.sku,
+                   COALESCE(SUM(CASE stock_movements.type
+                       WHEN 'in' THEN stock_movements.quantity
+                       WHEN 'out' THEN -stock_movements.quantity
+                   END), 0) AS onHand,
+                   products.reorderLevel
+            FROM products
+            LEFT JOIN stock_movements ON stock_movements.productId = products.id
+            WHERE products.archived = 0
+            GROUP BY products.id
+            ORDER BY products.name COLLATE NOCASE, products.name
+        `).all().map((product) => ({
+            ...product,
+            low: product.onHand <= product.reorderLevel,
+        }));
+        response.json(low ? stock.filter((product) => product.low) : stock);
+    });
+
     api.post("/products/:id/movements", (request, response) => {
         const productId = readId(request.params, "id");
         if (!db.prepare("SELECT id FROM products WHERE id = ?").get(productId)) {
