@@ -89,8 +89,16 @@ describe("Stock module", () => {
         expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();
         expect(await screen.findByText("Adjustment")).toBeInTheDocument();
         const rows = screen.getAllByRole("row");
-        expect(rows[1]).toHaveTextContent("out1AdjustmentBalance 2");
-        expect(rows[2]).toHaveTextContent("in3No noteBalance 3");
+        expect(rows[1].cells).toHaveLength(4);
+        expect(rows[1].cells[0]).toHaveTextContent("out");
+        expect(rows[1].cells[1]).toHaveTextContent("1");
+        expect(rows[1].cells[2]).toHaveTextContent("Adjustment");
+        expect(rows[1].cells[3]).toHaveTextContent("Balance 2");
+        expect(rows[2].cells).toHaveLength(4);
+        expect(rows[2].cells[0]).toHaveTextContent("in");
+        expect(rows[2].cells[1]).toHaveTextContent("3");
+        expect(rows[2].cells[2]).toHaveTextContent("No note");
+        expect(rows[2].cells[3]).toHaveTextContent("Balance 3");
     });
 
     it("shows history request failures", async () => {
