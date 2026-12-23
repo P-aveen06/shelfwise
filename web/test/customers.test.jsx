@@ -142,19 +142,24 @@ describe("Customers module", () => {
         enter("Note date", "2027-01-03");
         enter("Note text", "Earlier note");
         fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-        expect(await screen.findByText("Earlier note")).toBeInTheDocument();
+        expect(await screen.findByRole("row", { name: "2027-01-03 Earlier note" })).toBeInTheDocument();
         enter("Note date", "2027-01-04");
         enter("Note text", "Likes blue glaze");
         fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-        const latestSavedButton = await screen.findByRole("button", { name: "Delete note 2027-01-04" });
-        const earlierSavedButton = await screen.findByRole("button", { name: "Delete note 2027-01-03" });
+        const latestRow = await screen.findByRole("row", { name: "2027-01-04 Likes blue glaze" });
+        const earlierRow = screen.getByRole("row", { name: "2027-01-03 Earlier note" });
+        expect(latestRow).toBeInTheDocument();
+        expect(earlierRow).toBeInTheDocument();
+        expect(latestRow.compareDocumentPosition(earlierRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const latestSavedButton = screen.getByRole("button", { name: "Delete note 2027-01-04" });
+        const earlierSavedButton = screen.getByRole("button", { name: "Delete note 2027-01-03" });
         expect(latestSavedButton.compareDocumentPosition(earlierSavedButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(request).toHaveBeenCalledWith("POST", "/customers/5/notes", { date: "2027-01-04", text: "Likes blue glaze" });
 
         request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([earlier]);
         fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-04" }));
-        expect(await screen.findByText("Earlier note")).toBeInTheDocument();
-        await waitFor(() => expect(screen.queryByText("Likes blue glaze")).not.toBeInTheDocument());
+        expect(await screen.findByRole("row", { name: "2027-01-03 Earlier note" })).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole("row", { name: "2027-01-04 Likes blue glaze" })).not.toBeInTheDocument());
         request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
         fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-03" }));
         expect(await screen.findByText("No notes yet")).toBeInTheDocument();
@@ -182,9 +187,9 @@ describe("Customers module", () => {
         request.mockResolvedValueOnce({ id: 7, name: "Customer", phone: "555-0100", email: "" })
             .mockResolvedValueOnce([note]).mockRejectedValueOnce(new Error("Could not delete note"));
         renderApp("/customers/7", { modules: [customers] });
-        expect(await screen.findByText("Visible note")).toBeInTheDocument();
+        expect(await screen.findByRole("row", { name: /2027-01-03\s+Visible note/ })).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-03" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete note");
-        expect(screen.getByText("Visible note")).toBeInTheDocument();
+        expect(screen.getByRole("row", { name: /2027-01-03\s+Visible note/ })).toBeInTheDocument();
     });
 });
