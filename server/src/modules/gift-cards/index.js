@@ -1,4 +1,4 @@
-import { notFound } from "../../shared/errors.js";
+import { conflict, notFound } from "../../shared/errors.js";
 import { readDate, readId, readText, readWholeNumber } from "../../shared/validation.js";
 
 export const tables = `
@@ -7,6 +7,13 @@ export const tables = `
         buyer TEXT NOT NULL,
         amountCents INTEGER NOT NULL,
         soldOn TEXT NOT NULL,
+        leftCents INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS gift_card_uses (
+        id INTEGER PRIMARY KEY,
+        giftCardId INTEGER NOT NULL REFERENCES gift_cards(id),
+        amountCents INTEGER NOT NULL,
+        usedOn TEXT NOT NULL,
         leftCents INTEGER NOT NULL
     )
 `;
@@ -37,5 +44,41 @@ export function routes(api, db) {
         const card = db.prepare("SELECT * FROM gift_cards WHERE id = ?").get(id);
         if (!card) throw notFound("Gift card not found");
         response.json(cardWithNumber(card));
+    });
+
+    api.post("/gift-cards/:id/uses", (request, response) => {
+        const id = readId(request.params, "id");
+        const amountCents = readWholeNumber(request.body, "amountCents", { min: 1 });
+        const usedOn = readDate(request.body, "usedOn");
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const card = db.prepare("SELECT leftCents FROM gift_cards WHERE id = ?").get(id);
+            if (!card) throw notFound("Gift card not found");
+            if (amountCents > card.leftCents) throw conflict("Not enough left on this card");
+            const leftCents = card.leftCents - amountCents;
+            db.prepare("UPDATE gift_cards SET leftCents = ? WHERE id = ?").run(leftCents, id);
+            const result = db.prepare(`
+                INSERT INTO gift_card_uses (giftCardId, amountCents, usedOn, leftCents)
+                VALUES (?, ?, ?, ?)
+            `).run(id, amountCents, usedOn, leftCents);
+            db.exec("COMMIT");
+            response.status(201).json({ id: Number(result.lastInsertRowid), amountCents, usedOn, leftCents });
+        } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+        }
+    });
+
+    api.get("/gift-cards/:id/uses", (request, response) => {
+        const id = readId(request.params, "id");
+        const card = db.prepare("SELECT id FROM gift_cards WHERE id = ?").get(id);
+        if (!card) throw notFound("Gift card not found");
+        const uses = db.prepare(`
+            SELECT id, amountCents, usedOn, leftCents
+            FROM gift_card_uses WHERE giftCardId = ? ORDER BY id ASC
+        `).all(id);
+        response.json(uses.map((use) => ({
+            id: Number(use.id), amountCents: Number(use.amountCents), usedOn: use.usedOn, leftCents: Number(use.leftCents),
+        })));
     });
 }
