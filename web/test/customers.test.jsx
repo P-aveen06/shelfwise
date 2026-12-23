@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { request } from "../src/api.js";
 import customers from "../src/modules/customers/index.jsx";
@@ -93,5 +93,96 @@ describe("Customers module", () => {
         expect(screen.getByLabelText("Customer name")).toHaveValue("Asha Iyer");
         expect(screen.getByLabelText("Phone")).toHaveValue("555 0108");
         expect(screen.getByLabelText("Email")).toHaveValue("asha@example.test");
+    });
+
+    it("opens matching customer details from customer links", async () => {
+        const customersList = [
+            { id: 11, name: "Nora Bellamy", phone: "555-0281", email: "nora.bellamy@example.test" },
+            { id: 12, name: "Caleb Finch", phone: "555-0282", email: "caleb.finch@example.test" },
+        ];
+        request.mockResolvedValueOnce(customersList).mockResolvedValueOnce(customersList[0]).mockResolvedValueOnce([]);
+        renderApp("/customers", { modules: [customers] });
+        fireEvent.click(await screen.findByRole("link", { name: "Nora Bellamy" }));
+        expect(await screen.findByRole("heading", { name: "Nora Bellamy" })).toBeInTheDocument();
+        expect(await screen.findByText("555-0281")).toBeInTheDocument();
+        expect(await screen.findByText("nora.bellamy@example.test")).toBeInTheDocument();
+    });
+
+    it("shows customer notes form, empty state, and rejected detail or notes loads", async () => {
+        request.mockResolvedValueOnce({ id: 4, name: "Samira Lowell", phone: "555-0283", email: "" })
+            .mockResolvedValueOnce([]);
+        renderApp("/customers/4", { modules: [customers] });
+        expect(await screen.findByRole("heading", { name: "Samira Lowell" })).toBeInTheDocument();
+        expect(await screen.findByText("No notes yet")).toBeInTheDocument();
+        expect(screen.getByLabelText("Note date")).toBeInTheDocument();
+        expect(screen.getByLabelText("Note text")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add note" })).toBeInTheDocument();
+
+        cleanup();
+        request.mockReset().mockRejectedValueOnce(new Error("Could not load customer")).mockRejectedValueOnce(new Error("Could not load notes"));
+        renderApp("/customers/4", { modules: [customers] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not load customer");
+
+        cleanup();
+        request.mockReset().mockResolvedValueOnce({ id: 4, name: "Samira Lowell", phone: "555-0283", email: "" })
+            .mockRejectedValueOnce(new Error("Could not load notes"));
+        renderApp("/customers/4", { modules: [customers] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not load notes");
+    });
+
+    it("adds dated notes in API order and deletes individual notes", async () => {
+        const customer = { id: 5, name: "Dara Keene", phone: "555-0284", email: "" };
+        const earlier = { id: 1, date: "2027-01-03", text: "Earlier note" };
+        const newer = { id: 2, date: "2027-01-04", text: "Likes blue glaze" };
+        request.mockResolvedValueOnce(customer).mockResolvedValueOnce([])
+            .mockResolvedValueOnce(earlier).mockResolvedValueOnce([earlier])
+            .mockResolvedValueOnce(newer).mockResolvedValueOnce([newer, earlier]);
+        renderApp("/customers/5", { modules: [customers] });
+        await screen.findByRole("heading", { name: "Dara Keene" });
+        enter("Note date", "2027-01-03");
+        enter("Note text", "Earlier note");
+        fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+        expect(await screen.findByText("Earlier note")).toBeInTheDocument();
+        enter("Note date", "2027-01-04");
+        enter("Note text", "Likes blue glaze");
+        fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+        expect(await screen.findByRole("button", { name: "Delete note 2027-01-04" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/customers/5/notes", { date: "2027-01-04", text: "Likes blue glaze" });
+
+        request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([earlier]);
+        fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-04" }));
+        expect(await screen.findByText("Earlier note")).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText("Likes blue glaze")).not.toBeInTheDocument());
+        request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
+        fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-03" }));
+        expect(await screen.findByText("No notes yet")).toBeInTheDocument();
+    });
+
+    it("shows note validation and keeps values after a rejected save", async () => {
+        const customer = { id: 6, name: "Avery Quinn", phone: "555-0286", email: "" };
+        request.mockResolvedValueOnce(customer).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("text is required"));
+        renderApp("/customers/6", { modules: [customers] });
+        await screen.findByRole("heading", { name: "Avery Quinn" });
+        enter("Note date", "2027-01-04");
+        fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("text is required");
+        expect(request).toHaveBeenCalledWith("POST", "/customers/6/notes", { date: "2027-01-04", text: "" });
+        enter("Note text", "Keep this note");
+        request.mockRejectedValueOnce(new Error("Could not save note"));
+        fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not save note");
+        expect(screen.getByLabelText("Note date")).toHaveValue("2027-01-04");
+        expect(screen.getByLabelText("Note text")).toHaveValue("Keep this note");
+    });
+
+    it("shows a rejected deletion and keeps the note visible", async () => {
+        const note = { id: 7, date: "2027-01-03", text: "Visible note" };
+        request.mockResolvedValueOnce({ id: 7, name: "Customer", phone: "555-0100", email: "" })
+            .mockResolvedValueOnce([note]).mockRejectedValueOnce(new Error("Could not delete note"));
+        renderApp("/customers/7", { modules: [customers] });
+        expect(await screen.findByText("Visible note")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Delete note 2027-01-03" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete note");
+        expect(screen.getByText("Visible note")).toBeInTheDocument();
     });
 });
