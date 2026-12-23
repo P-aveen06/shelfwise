@@ -65,7 +65,6 @@ function CustomerPage() {
     const noteColumns = [
         { header: "Date", render: (note) => note.date },
         { header: "Note", render: (note) => note.text },
-        { header: "Action", render: (note) => <ActionButton variant="danger" onClick={() => deleteNote(note)} onError={setDeleteError}>Delete note {note.date}</ActionButton> },
     ];
 
     if (!customerState.data) return <main><Notice>{customerState.error?.message}</Notice></main>;
@@ -78,6 +77,11 @@ function CustomerPage() {
             <Notice>{notesState.error?.message}</Notice>
             <Notice>{deleteError?.message}</Notice>
             <DataTable columns={noteColumns} rows={notesState.data ?? []} emptyText="No notes yet" />
+            {(notesState.data ?? []).map((note) => (
+                <ActionButton key={note.id} variant="danger" onClick={() => deleteNote(note)} onError={setDeleteError}>
+                    Delete note {note.date}
+                </ActionButton>
+            ))}
             <Form initialValues={{ date: "", text: "" }} submitLabel="Add note" onSubmit={addNote}>
                 <Field label="Note date" name="date" type="date" />
                 <Field label="Note text" name="text" />
