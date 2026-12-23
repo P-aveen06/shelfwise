@@ -130,13 +130,13 @@ describe("Customers module", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Could not load notes");
     });
 
-    it("adds dated notes in API order and deletes individual notes", async () => {
+    it("adds dated notes, sorts by descending date, and deletes individual notes", async () => {
         const customer = { id: 5, name: "Dara Keene", phone: "555-0284", email: "" };
         const earlier = { id: 1, date: "2027-01-03", text: "Earlier note" };
         const newer = { id: 2, date: "2027-01-04", text: "Likes blue glaze" };
         request.mockResolvedValueOnce(customer).mockResolvedValueOnce([])
             .mockResolvedValueOnce(earlier).mockResolvedValueOnce([earlier])
-            .mockResolvedValueOnce(newer).mockResolvedValueOnce([newer, earlier]);
+            .mockResolvedValueOnce(newer).mockResolvedValueOnce([earlier, newer]);
         renderApp("/customers/5", { modules: [customers] });
         await screen.findByRole("heading", { name: "Dara Keene" });
         enter("Note date", "2027-01-03");
@@ -146,7 +146,9 @@ describe("Customers module", () => {
         enter("Note date", "2027-01-04");
         enter("Note text", "Likes blue glaze");
         fireEvent.click(screen.getByRole("button", { name: "Add note" }));
-        expect(await screen.findByRole("button", { name: "Delete note 2027-01-04" })).toBeInTheDocument();
+        const latestSavedButton = await screen.findByRole("button", { name: "Delete note 2027-01-04" });
+        const earlierSavedButton = await screen.findByRole("button", { name: "Delete note 2027-01-03" });
+        expect(latestSavedButton.compareDocumentPosition(earlierSavedButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(request).toHaveBeenCalledWith("POST", "/customers/5/notes", { date: "2027-01-04", text: "Likes blue glaze" });
 
         request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([earlier]);

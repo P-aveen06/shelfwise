@@ -50,6 +50,7 @@ function CustomerPage() {
     const customerState = useLoad(loadCustomer, [loadCustomer]);
     const notesState = useLoad(loadNotes, [loadNotes]);
     const [deleteError, setDeleteError] = useState(null);
+    const notes = [...(notesState.data ?? [])].sort((left, right) => right.date.localeCompare(left.date));
 
     async function addNote(values) {
         await request("POST", `/customers/${id}/notes`, { date: values.date, text: values.text });
@@ -76,8 +77,8 @@ function CustomerPage() {
             <Notice>{customerState.error?.message}</Notice>
             <Notice>{notesState.error?.message}</Notice>
             <Notice>{deleteError?.message}</Notice>
-            <DataTable columns={noteColumns} rows={notesState.data ?? []} emptyText="No notes yet" />
-            {(notesState.data ?? []).map((note) => (
+            <DataTable columns={noteColumns} rows={notes} emptyText="No notes yet" />
+            {notes.map((note) => (
                 <ActionButton key={note.id} variant="danger" onClick={() => deleteNote(note)} onError={setDeleteError}>
                     Delete note {note.date}
                 </ActionButton>
