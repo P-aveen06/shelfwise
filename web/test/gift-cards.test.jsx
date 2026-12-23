@@ -75,4 +75,63 @@ describe("Gift cards module", () => {
         expect(screen.getByLabelText("Amount")).toHaveValue("50.00");
         expect(screen.getByLabelText("Sale date")).toHaveValue("2027-01-04");
     });
+
+    it("links listed cards to their detail pages", async () => {
+        await open([card, { ...card, id: 2, number: "GC-0002", leftCents: 3000 }]);
+        expect(screen.getByRole("link", { name: "GC-0001" })).toHaveAttribute("href", "/gift-cards/1");
+        expect(screen.getByRole("link", { name: "GC-0002" })).toHaveAttribute("href", "/gift-cards/2");
+    });
+
+    async function openDetail(cardData = card, uses = []) {
+        request.mockResolvedValueOnce(cardData).mockResolvedValueOnce(uses);
+        renderApp(`/gift-cards/${cardData.id}`, { modules: [giftCards] });
+        await screen.findByRole("heading", { name: cardData.number });
+    }
+
+    it("shows an unused card, its remaining balance, and use form", async () => {
+        await openDetail();
+        expect(screen.getByText("50.00 left")).toBeInTheDocument();
+        expect(screen.getAllByText("Not used yet").length).toBeGreaterThan(0);
+        expect(screen.getByLabelText("Amount used")).toBeInTheDocument();
+        expect(screen.getByLabelText("Date used")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Use card" })).toBeInTheDocument();
+    });
+
+    it("uses a card and reloads its balance and history", async () => {
+        await openDetail();
+        request.mockResolvedValueOnce({ id: 1, amountCents: 1200, usedOn: "2027-01-09", leftCents: 3800 })
+            .mockResolvedValueOnce({ ...card, leftCents: 3800 })
+            .mockResolvedValueOnce([{ id: 1, amountCents: 1200, usedOn: "2027-01-09", leftCents: 3800 }]);
+        enter("Amount used", "12.00");
+        enter("Date used", "2027-01-09");
+        fireEvent.click(screen.getByRole("button", { name: "Use card" }));
+        expect(await screen.findAllByText("38.00 left")).toHaveLength(2);
+        expect(screen.getByText("2027-01-09")).toBeInTheDocument();
+        expect(screen.getByText("12.00")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/gift-cards/1/uses", { amountCents: 1200, usedOn: "2027-01-09" });
+    });
+
+    it("shows submission errors and retains amount and date", async () => {
+        await openDetail();
+        request.mockRejectedValueOnce(new Error("Not enough left on this card"));
+        enter("Amount used", "50.01");
+        enter("Date used", "2027-01-09");
+        fireEvent.click(screen.getByRole("button", { name: "Use card" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Not enough left on this card");
+        expect(screen.getByLabelText("Amount used")).toHaveValue("50.01");
+        expect(screen.getByLabelText("Date used")).toHaveValue("2027-01-09");
+    });
+
+    it("handles a rejected card request", async () => {
+        request.mockRejectedValueOnce(new Error("Card unavailable")).mockResolvedValueOnce([]);
+        renderApp("/gift-cards/1", { modules: [giftCards] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("Card unavailable");
+    });
+
+    it("handles a rejected history request", async () => {
+        request.mockResolvedValueOnce(card).mockRejectedValueOnce(new Error("History unavailable"));
+        renderApp("/gift-cards/1", { modules: [giftCards] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("History unavailable");
+        expect(screen.getByRole("heading", { name: card.number })).toBeInTheDocument();
+    });
 });
