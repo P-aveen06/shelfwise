@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -8,8 +9,16 @@ import Notice from "../../components/Notice.jsx";
 import { useLoad } from "../../hooks/use-load.js";
 
 const columns = [
-    { header: "Product", render: (product) => product.name },
+    { header: "Product", render: (product) => <Link to={`/stock/${product.productId}`}>{product.name}</Link> },
     { header: "On hand", render: (product) => `${product.onHand} on hand` },
+    { header: "Status", render: (product) => product.onHand <= product.reorderLevel ? "Running low" : "" },
+];
+
+const movementColumns = [
+    { header: "Type", render: (movement) => movement.type },
+    { header: "Quantity", render: (movement) => movement.quantity },
+    { header: "Note", render: (movement) => movement.note || "No note" },
+    { header: "Balance", render: (movement) => `Balance ${movement.balance}` },
 ];
 
 function StockPage() {
@@ -50,7 +59,28 @@ function StockPage() {
     );
 }
 
+function StockHistoryPage() {
+    const { id } = useParams();
+    const loadHistory = useCallback(async () => {
+        const [product, movements] = await Promise.all([
+            request("GET", `/products/${id}`),
+            request("GET", `/products/${id}/movements`),
+        ]);
+        return { product, movements };
+    }, [id]);
+    const { data, error } = useLoad(loadHistory, [loadHistory]);
+    const movements = [...(data?.movements ?? [])].sort((first, second) => second.id - first.id);
+
+    return (
+        <main>
+            {data ? <h2>{data.product.name}</h2> : null}
+            <Notice>{error?.message}</Notice>
+            <DataTable columns={movementColumns} rows={movements} emptyText="No movements yet" />
+        </main>
+    );
+}
+
 export default {
     menu: { label: "Stock", to: "/stock", order: 20 },
-    routes: [{ path: "/stock", element: <StockPage /> }],
+    routes: [{ path: "/stock", element: <StockPage /> }, { path: "/stock/:id", element: <StockHistoryPage /> }],
 };

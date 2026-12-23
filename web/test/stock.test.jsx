@@ -57,6 +57,61 @@ describe("Stock module", () => {
         expect(request).toHaveBeenNthCalledWith(2, "POST", "/products/1/movements", { type: "in", quantity: 2, note: "Delivery" });
     });
 
+    it("shows low stock at and below the reorder level but not above it", async () => {
+        request.mockResolvedValueOnce([
+            { ...copper, onHand: 3 },
+            { ...copper, productId: 2, name: "Below", onHand: 2 },
+            { ...copper, productId: 3, name: "Above", onHand: 4 },
+        ]);
+        renderApp("/stock", { modules: [stock] });
+        expect(await screen.findByText("Copper kettle")).toBeInTheDocument();
+        expect(screen.getAllByText("Running low")).toHaveLength(2);
+        expect(screen.getByRole("row", { name: /Copper kettle/ })).toHaveTextContent("Running low");
+        expect(screen.getByRole("row", { name: /Below/ })).toHaveTextContent("Running low");
+        expect(screen.getByRole("row", { name: /Above/ })).not.toHaveTextContent("Running low");
+        expect(screen.getByRole("link", { name: "Copper kettle" })).toHaveAttribute("href", "/stock/1");
+        expect(screen.getByRole("link", { name: "Below" })).toHaveAttribute("href", "/stock/2");
+        expect(screen.getByRole("link", { name: "Above" })).toHaveAttribute("href", "/stock/3");
+    });
+
+    it("loads empty and newest-first product history with note fallback", async () => {
+        request.mockResolvedValueOnce({ name: "Copper kettle" }).mockResolvedValueOnce([]);
+        renderApp("/stock/1", { modules: [stock] });
+        expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();
+        expect(screen.getByText("No movements yet")).toBeInTheDocument();
+
+        cleanup();
+        request.mockReset().mockResolvedValueOnce({ name: "Copper kettle" }).mockResolvedValueOnce([
+            { id: 1, type: "in", quantity: 3, note: "", balance: 3 },
+            { id: 2, type: "out", quantity: 1, note: "Adjustment", balance: 2 },
+        ]);
+        renderApp("/stock/1", { modules: [stock] });
+        expect(await screen.findByRole("heading", { name: "Copper kettle" })).toBeInTheDocument();
+        expect(await screen.findByText("Adjustment")).toBeInTheDocument();
+        const rows = screen.getAllByRole("row");
+        expect(rows[1].cells).toHaveLength(4);
+        expect(rows[1].cells[0]).toHaveTextContent("out");
+        expect(rows[1].cells[1]).toHaveTextContent("1");
+        expect(rows[1].cells[2]).toHaveTextContent("Adjustment");
+        expect(rows[1].cells[3]).toHaveTextContent("Balance 2");
+        expect(rows[2].cells).toHaveLength(4);
+        expect(rows[2].cells[0]).toHaveTextContent("in");
+        expect(rows[2].cells[1]).toHaveTextContent("3");
+        expect(rows[2].cells[2]).toHaveTextContent("No note");
+        expect(rows[2].cells[3]).toHaveTextContent("Balance 3");
+    });
+
+    it("shows history request failures", async () => {
+        request.mockRejectedValueOnce(new Error("Product unavailable"));
+        renderApp("/stock/1", { modules: [stock] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("Product unavailable");
+
+        cleanup();
+        request.mockReset().mockResolvedValueOnce({ name: "Copper kettle" }).mockRejectedValueOnce(new Error("History unavailable"));
+        renderApp("/stock/1", { modules: [stock] });
+        expect(await screen.findByRole("alert")).toHaveTextContent("History unavailable");
+    });
+
     it("posts stock out", async () => {
         const stocked = { ...copper, onHand: 5 };
         request.mockResolvedValueOnce([stocked]).mockResolvedValueOnce({}).mockResolvedValueOnce([{ ...stocked, onHand: 3 }]);
