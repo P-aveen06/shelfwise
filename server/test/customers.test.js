@@ -46,6 +46,35 @@ test("GET /api/customers/:id returns a customer or Customer not found", async (t
     assert.deepEqual(await request("GET", "/api/customers/not-an-id"), { status: 404, body: { error: "Not found" } });
 });
 
+test("customer notes can be created, listed in descending order, and deleted", async (t) => {
+    const request = await startApp(t);
+    const customer = await postCustomer(request, { name: "Rhea Vale", phone: "555 0141" });
+    assert.equal((await request("GET", "/api/customers/1/notes")).body.length, 0);
+    const first = await request("POST", "/api/customers/1/notes", { date: "2027-01-04", text: "First note" });
+    assert.equal(first.status, 201);
+    assert.deepEqual(first.body, { id: 1, customerId: customer.body.id, date: "2027-01-04", text: "First note" });
+    await request("POST", "/api/customers/1/notes", { date: "2027-01-03", text: "Older note" });
+    const latest = await request("POST", "/api/customers/1/notes", { date: "2027-01-04", text: "Latest note" });
+    assert.deepEqual((await request("GET", "/api/customers/1/notes")).body.map(({ id }) => id), [latest.body.id, 1, 2]);
+    assert.deepEqual(await request("DELETE", `/api/customers/1/notes/${first.body.id}`), { status: 204, body: undefined });
+    assert.deepEqual(await request("DELETE", `/api/customers/1/notes/${first.body.id}`), { status: 404, body: { error: "Note not found" } });
+});
+
+test("customer notes validate text boundaries and missing customers", async (t) => {
+    const request = await startApp(t);
+    const missing = "/api/customers/999999/notes";
+    for (const method of ["GET", "POST", "DELETE"]) {
+        assert.equal((await request(method, method === "DELETE" ? `${missing}/1` : missing, method === "POST" ? { date: "2027-01-04", text: "x" } : undefined)).status, 404);
+    }
+    await postCustomer(request, { name: "Sol Kim", phone: "555 0144" });
+    for (const [text, error] of [["   ", "text is required"], ["a".repeat(301), "text must be at most 300 characters"]]) {
+        assert.deepEqual(await request("POST", "/api/customers/1/notes", { date: "2027-01-04", text }), { status: 400, body: { error } });
+    }
+    const boundary = await request("POST", "/api/customers/1/notes", { date: "2027-01-04", text: "a".repeat(300) });
+    assert.equal(boundary.status, 201);
+    assert.equal(boundary.body.text.length, 300);
+});
+
 test("POST /api/customers validates required name, phone, and optional email", async (t) => {
     const request = await startApp(t);
     for (const [values, error] of [
