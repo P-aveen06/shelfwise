@@ -79,6 +79,64 @@ describe("Discounts module", () => {
         expect(screen.getByLabelText("Value")).toHaveValue("10");
     });
 
+    it("checks a code and formats the returned amounts", async () => {
+        await open();
+        expect(screen.getByLabelText("Code to try")).toBeInTheDocument();
+        expect(screen.getByLabelText("Purchase total")).toBeInTheDocument();
+        expect(screen.getByLabelText("Purchase date")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Work out price" })).toBeInTheDocument();
+        enter("Code to try", "SPRING10");
+        enter("Purchase total", "25.50");
+        enter("Purchase date", "2027-03-01");
+        request.mockResolvedValueOnce({ discountCents: 255, payCents: 2295 });
+        fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+        expect(await screen.findByText("Discount: 2.55")).toBeInTheDocument();
+        expect(screen.getByText("Customer pays: 22.95")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/discounts/check", { code: "SPRING10", totalCents: 2550, date: "2027-03-01" });
+    });
+
+    it("shows check errors, replaces old results, and retains entered values on rejection", async () => {
+        await open();
+        enter("Code to try", "GOOD"); enter("Purchase total", "25.50"); enter("Purchase date", "2027-03-01");
+        request.mockResolvedValueOnce({ discountCents: 255, payCents: 2295 });
+        fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+        expect(await screen.findByText("Discount: 2.55")).toBeInTheDocument();
+
+        enter("Code to try", "NOTAREALCODE");
+        enter("Purchase total", "25.50");
+        enter("Purchase date", "2027-03-01");
+        request.mockRejectedValueOnce(new Error("Code not found"));
+        fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+        expect(await screen.findByText("Code not found")).toBeInTheDocument();
+        expect(screen.queryByText("Discount: 2.55")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("Code to try")).toHaveValue("NOTAREALCODE");
+        expect(screen.getByLabelText("Purchase total")).toHaveValue("25.50");
+
+        enter("Code to try", "GOOD");
+        request.mockResolvedValueOnce({ discountCents: 200, payCents: 800 });
+        fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+        expect(await screen.findByText("Discount: 2.00")).toBeInTheDocument();
+        expect(screen.queryByText("Discount: 2.55")).not.toBeInTheDocument();
+    });
+
+    it("submits dates at both valid boundaries and shows errors outside them", async () => {
+        await open();
+        for (const date of ["2027-01-01", "2027-12-31"]) {
+            enter("Code to try", "DATED"); enter("Purchase total", "10.00"); enter("Purchase date", date);
+            request.mockResolvedValueOnce({ discountCents: 100, payCents: 900 });
+            fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+            expect(await screen.findByText("Customer pays: 9.00")).toBeInTheDocument();
+            expect(request).toHaveBeenLastCalledWith("POST", "/discounts/check", { code: "DATED", totalCents: 1000, date });
+        }
+        for (const date of ["2026-12-31", "2028-01-01"]) {
+            enter("Purchase date", date);
+            request.mockRejectedValueOnce(new Error("Code is not valid on this date"));
+            fireEvent.click(screen.getByRole("button", { name: "Work out price" }));
+            expect(await screen.findByText("Code is not valid on this date")).toBeInTheDocument();
+            expect(screen.queryByText("Discount: 1.00")).not.toBeInTheDocument();
+        }
+    });
+
     it("deletes a code and reports rejected deletes", async () => {
         await open([code]);
         request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
