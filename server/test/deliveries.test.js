@@ -22,6 +22,38 @@ test("lists deliveries by expected date and ID", async (t) => {
     assert.deepEqual((await request("GET", "/api/deliveries")).body, [earliest.body, tied.body, later.body]);
 });
 
+test("lists open deliveries in expected-date order with days late", async (t) => {
+    const request = await startApp(t);
+    await create(request, "Future", "2027-01-16", 6);
+    await create(request, "Late", "2027-01-12", 2);
+    await create(request, "Due", "2027-01-15", 3);
+    const arrived = await create(request, "Arrived", "2027-01-10", 1);
+    await request("POST", `/api/deliveries/${arrived.body.id}/arrive`, { arrivedOn: "2027-01-15" });
+
+    const result = await request("GET", "/api/deliveries/open?on=2027-01-15");
+    assert.deepEqual(result.body, [
+        { id: 2, sender: "Late", expectedOn: "2027-01-12", boxes: 2, daysLate: 3 },
+        { id: 3, sender: "Due", expectedOn: "2027-01-15", boxes: 3, daysLate: 0 },
+        { id: 1, sender: "Future", expectedOn: "2027-01-16", boxes: 6, daysLate: 0 },
+    ]);
+});
+
+test("open deliveries are empty when all deliveries have arrived", async (t) => {
+    const request = await startApp(t);
+    const delivery = await create(request, "Closed");
+    await request("POST", `/api/deliveries/${delivery.body.id}/arrive`, { arrivedOn: "2027-01-15" });
+    assert.deepEqual((await request("GET", "/api/deliveries/open?on=2027-01-15")).body, []);
+});
+
+test("open deliveries require a valid on date", async (t) => {
+    const request = await startApp(t);
+    for (const path of ["/api/deliveries/open", "/api/deliveries/open?on=not-a-date", "/api/deliveries/open?on=2027-02-29"]) {
+        const result = await request("GET", path);
+        assert.equal(result.status, 400);
+        assert.equal(typeof result.body.error, "string");
+    }
+});
+
 test("arrivals calculate late days and reject repeated arrival", async (t) => {
     const request = await startApp(t);
     const late = await create(request, "Juniper Supply");
