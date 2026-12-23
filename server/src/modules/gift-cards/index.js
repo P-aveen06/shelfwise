@@ -1,0 +1,41 @@
+import { notFound } from "../../shared/errors.js";
+import { readDate, readId, readText, readWholeNumber } from "../../shared/validation.js";
+
+export const tables = `
+    CREATE TABLE IF NOT EXISTS gift_cards (
+        id INTEGER PRIMARY KEY,
+        buyer TEXT NOT NULL,
+        amountCents INTEGER NOT NULL,
+        soldOn TEXT NOT NULL,
+        leftCents INTEGER NOT NULL
+    )
+`;
+
+function cardWithNumber(card) {
+    return { ...card, number: `GC-${String(card.id).padStart(4, "0")}` };
+}
+
+export function routes(api, db) {
+    api.post("/gift-cards", (request, response) => {
+        const buyer = readText(request.body, "buyer");
+        const amountCents = readWholeNumber(request.body, "amountCents", { min: 500, max: 50000 });
+        const soldOn = readDate(request.body, "soldOn");
+        const result = db.prepare(`
+            INSERT INTO gift_cards (buyer, amountCents, soldOn, leftCents)
+            VALUES (?, ?, ?, ?)
+        `).run(buyer, amountCents, soldOn, amountCents);
+        const card = db.prepare("SELECT * FROM gift_cards WHERE id = ?").get(Number(result.lastInsertRowid));
+        response.status(201).json(cardWithNumber(card));
+    });
+
+    api.get("/gift-cards", (_request, response) => {
+        response.json(db.prepare("SELECT * FROM gift_cards ORDER BY id DESC").all().map(cardWithNumber));
+    });
+
+    api.get("/gift-cards/:id", (request, response) => {
+        const id = readId(request.params, "id");
+        const card = db.prepare("SELECT * FROM gift_cards WHERE id = ?").get(id);
+        if (!card) throw notFound("Gift card not found");
+        response.json(cardWithNumber(card));
+    });
+}
