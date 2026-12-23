@@ -86,4 +86,49 @@ describe("Purchase orders module", () => {
         expect(await screen.findByText("Suppliers unavailable")).toBeInTheDocument();
         expect(await screen.findByText("Products unavailable")).toBeInTheDocument();
     });
+
+    it("links orders to details and shows supplier, lines, total, and draft action", async () => {
+        const orders = [
+            { id: 3, supplierName: "Harbor Supply", status: "draft", totalCents: 7000 },
+            { id: 4, supplierName: "Harbor Supply", status: "sent", totalCents: 200 },
+        ];
+        await loaded(orders);
+        expect(screen.getByRole("link", { name: "Order 3" })).toHaveAttribute("href", "/purchase-orders/3");
+        expect(screen.getByRole("link", { name: "Order 4" })).toHaveAttribute("href", "/purchase-orders/4");
+        request.mockResolvedValueOnce({ id: 3, supplierName: "Harbor Supply", status: "draft", totalCents: 7000, lines: [{ name: "Blue mug", quantity: 10, costCents: 700 }] });
+        fireEvent.click(screen.getByRole("link", { name: "Order 3" }));
+        expect(await screen.findByRole("heading", { name: "Order 3" })).toBeInTheDocument();
+        expect(screen.getByText("Supplier: Harbor Supply")).toBeInTheDocument();
+        expect(screen.getByText("10 x Blue mug")).toBeInTheDocument();
+        expect(screen.getByText("Total: 70.00")).toBeInTheDocument();
+        expect(screen.getByText("Status: draft")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Send order" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Receive order" })).not.toBeInTheDocument();
+    });
+
+    it("sends and receives with status-appropriate actions and reports action failures", async () => {
+        request.mockResolvedValueOnce({ id: 8, supplierName: supplier.name, status: "draft", totalCents: 700, lines: [{ name: product.name, quantity: 1, costCents: 700 }] });
+        renderApp("/purchase-orders/8", { modules: [purchaseOrders] });
+        await screen.findByText("Status: draft");
+        request.mockResolvedValueOnce({ status: "sent" }).mockResolvedValueOnce({ id: 8, supplierName: supplier.name, status: "sent", totalCents: 700, lines: [{ name: product.name, quantity: 1, costCents: 700 }] });
+        fireEvent.click(screen.getByRole("button", { name: "Send order" }));
+        expect(await screen.findByText("Status: sent")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Send order" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Receive order" })).toBeInTheDocument();
+        request.mockRejectedValueOnce(new Error("Receive unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "Receive order" }));
+        expect(await screen.findByText("Receive unavailable")).toBeInTheDocument();
+        expect(screen.getByText("Status: sent")).toBeInTheDocument();
+        request.mockResolvedValueOnce({ status: "received" }).mockResolvedValueOnce({ id: 8, supplierName: supplier.name, status: "received", totalCents: 700, lines: [] });
+        fireEvent.click(screen.getByRole("button", { name: "Receive order" }));
+        expect(await screen.findByText("Status: received")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Send order" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Receive order" })).not.toBeInTheDocument();
+    });
+
+    it("shows rejected detail load errors", async () => {
+        request.mockRejectedValueOnce(new Error("Order not found"));
+        renderApp("/purchase-orders/999999", { modules: [purchaseOrders] });
+        expect(await screen.findByText("Order not found")).toBeInTheDocument();
+    });
 });
