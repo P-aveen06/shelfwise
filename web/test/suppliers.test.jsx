@@ -101,7 +101,11 @@ describe("Suppliers module", () => {
         expect(screen.getByLabelText("Supplier name")).toHaveValue(clay.name);
         expect(screen.getByLabelText("Email")).toHaveValue(clay.email);
         expect(screen.getByLabelText("Phone")).toHaveValue(clay.phone);
+        expect(screen.getByText(clay.email)).toBeInTheDocument();
+        expect(screen.getByText(clay.phone)).toBeInTheDocument();
+        expect(screen.getAllByText(clay.name).length).toBeGreaterThan(0);
         fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "555 0199" } });
+        expect(screen.getByText("555 0199")).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         expect(await screen.findByText("Saved")).toBeInTheDocument();
         expect(request).toHaveBeenNthCalledWith(2, "PATCH", "/suppliers/7", { name: clay.name, email: clay.email, phone: "555 0199" });
@@ -111,7 +115,7 @@ describe("Suppliers module", () => {
 
     it("shows validation and rejected save errors without losing entered values", async () => {
         const clay = { id: 7, name: "Clay House", email: "team@clay.example", phone: "555-0101" };
-        request.mockResolvedValueOnce(clay).mockRejectedValueOnce(new Error("name is required"));
+        request.mockReset().mockResolvedValueOnce(clay).mockRejectedValueOnce(new Error("name is required"));
         renderApp("/suppliers/7", { modules: [suppliers] });
         await screen.findByRole("heading", { name: "Clay House" });
         enter("Supplier name", "");
@@ -121,7 +125,7 @@ describe("Suppliers module", () => {
     });
 
     it("handles rejected detail loads and saves", async () => {
-        request.mockRejectedValueOnce(new Error("Could not load supplier"));
+        request.mockReset().mockRejectedValueOnce(new Error("Could not load supplier"));
         const view = renderApp("/suppliers/7", { modules: [suppliers] });
         expect(await screen.findByRole("alert")).toHaveTextContent("Could not load supplier");
         view.unmount();
@@ -136,10 +140,12 @@ describe("Suppliers module", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Supplier already exists");
         expect(screen.getByLabelText("Supplier name")).toHaveValue("Kiln House");
         expect(screen.getByLabelText("Phone")).toHaveValue("555 0144");
+        expect(screen.getByText("Kiln House")).toBeInTheDocument();
+        expect(screen.getByText("555 0144")).toBeInTheDocument();
     });
 
     it("retains submitted values when a create request is rejected", async () => {
-        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Could not save supplier"));
+        request.mockReset().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Could not save supplier"));
         renderApp("/suppliers", { modules: [suppliers] });
         await screen.findByText("No suppliers yet");
         submit("Clay House", "team@clay.example", "555-0103");

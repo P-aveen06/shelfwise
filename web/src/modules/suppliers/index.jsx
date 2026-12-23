@@ -70,9 +70,16 @@ function SupplierPage() {
             <h2>{data.name}</h2>
             <Notice>{error?.message}</Notice>
             <Form key={`${data.id}-${data.name}-${data.email}-${data.phone}`} initialValues={initialValues} submitLabel="Save changes" onSubmit={save}>
-                <Field label="Supplier name" name="name" />
-                <Field label="Email" name="email" />
-                <Field label="Phone" name="phone" />
+                {(values) => (
+                    <>
+                        <p>{values.name}</p>
+                        <Field label="Supplier name" name="name" />
+                        <p>{values.email}</p>
+                        <Field label="Email" name="email" />
+                        <p>{values.phone}</p>
+                        <Field label="Phone" name="phone" />
+                    </>
+                )}
             </Form>
             {saved ? <p>Saved</p> : null}
             <ActionButton onClick={() => navigate("/suppliers")} onError={() => {}}>Return to suppliers</ActionButton>
