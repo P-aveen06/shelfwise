@@ -36,56 +36,24 @@ main main { padding: 0 }
 .steps strong { display: block; margin: 0.75rem 0 0.25rem; font-size: 1.0625rem }
 .step-number { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.5rem; background: var(--nav-current-bg); color: var(--nav-current-text); font-weight: 800 }
 
-.empty {
-    color: var(--muted);
-}
+.empty { margin: 1rem 0; padding: 2rem 1rem; border: 1px dashed var(--control-border); border-radius: var(--radius); background: var(--surface); color: var(--muted); text-align: center }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); align-items: start; gap: 1rem; margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
 
-.form {
-    display: grid;
-    gap: 0.875rem;
-    max-width: 32rem;
-    margin: 1rem 0;
-    padding: 1rem;
-    border: 1px solid var(--border);
-    border-radius: 0.75rem;
-    background: var(--surface);
-}
-
-.field {
-    display: grid;
-    gap: 0.25rem;
-}
+.field { display: grid; gap: 0.25rem; max-width: 28rem }
 
 .field label,
 .choice-field legend {
     font-weight: 600;
 }
 
-.field input {
-    width: 100%;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.625rem;
-    border: 1px solid var(--control-border);
-    border-radius: 0.5rem;
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
-}
+.field input { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--control-border); border-radius: 0.5rem; background: var(--surface); color: var(--text); font: inherit }
 
 .hint {
     color: var(--muted);
     font-size: 0.875rem;
 }
 
-.choice-field {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-}
+.choice-field { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; border: 0 }
 
 .choice,
 .checkbox {
@@ -94,11 +62,7 @@ main main { padding: 0 }
     gap: 0.4rem;
 }
 
-.notice {
-    margin: 0;
-    color: var(--danger);
-    font-weight: 600;
-}
+.notice { margin: 0; padding: 0.75rem 1rem; border: 1px solid var(--danger); border-radius: 0.5rem; background: var(--surface); color: var(--danger); font-weight: 600 }
 
 .form-actions {
     display: flex;
@@ -106,15 +70,7 @@ main main { padding: 0 }
     gap: 0.5rem;
 }
 
-.button {
-    min-height: 2.5rem;
-    padding: 0.5rem 1rem;
-    border: 1px solid transparent;
-    border-radius: 0.5rem;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
+.button { min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 1px solid transparent; border-radius: 0.5rem; font: inherit; font-weight: 600; cursor: pointer }
 
 .button:disabled {
     cursor: not-allowed;
@@ -137,32 +93,13 @@ main main { padding: 0 }
     color: var(--on-danger);
 }
 
-.table-wrap {
-    overflow-x: auto;
-    margin: 1rem 0;
-    border: 1px solid var(--border);
-    border-radius: 0.75rem;
-    background: var(--surface);
-}
+.table-wrap { overflow-x: auto; margin: 1rem 0 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
 
-table {
-    width: 100%;
-    min-width: 28rem;
-    border-collapse: collapse;
-}
+table { width: 100%; min-width: 36rem; border-collapse: collapse }
 
-th,
-td {
-    padding: 0.6rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-    vertical-align: top;
-}
+th, td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle }
 
-th {
-    color: var(--muted);
-    font-size: 0.875rem;
-}
+th { background: var(--badge-bg); font-size: 0.8125rem; white-space: nowrap }
 
 .badge {
     display: inline-block;
@@ -202,6 +139,23 @@ th {
     height: 100%;
     background: var(--accent);
 }
+
+.form > :not(.field, .button) { grid-column: 1 / -1 }
+.form > .button { justify-self: start }
+.choice { padding: 0.4rem 0.875rem; border: 1px solid var(--control-border); border-radius: 999px; cursor: pointer }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--badge-bg); font-weight: 600 }
+.button:hover { filter: brightness(0.94) }
+td { font-variant-numeric: tabular-nums }
+.table-wrap td > a { font-weight: 600; text-decoration: none }
+.table-wrap td > a:hover { text-decoration: underline }
+tbody tr:hover { background: var(--badge-bg) }
+tbody tr:last-child td { border-bottom: 0 }
+.table-wrap td .button { min-height: 2rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem }
+.table-wrap td .button.danger { border-color: var(--danger); background: transparent; color: var(--danger) }
+.table-count { margin: 0 0 1rem; color: var(--muted); font-size: 0.8125rem }
+.empty p { margin: 0.5rem 0 0 }
+.empty strong { color: var(--text); font-size: 1.0625rem }
+.empty svg { width: 3rem; height: 3rem; fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
 
 @media (max-width: 30rem) {
     .bar-chart li {
