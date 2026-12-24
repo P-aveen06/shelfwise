@@ -7,6 +7,7 @@ import { renderApp } from "./support.jsx";
 vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 const enter = (value) => fireEvent.change(screen.getByLabelText("New step"), { target: { value } });
 const step = (id, text, moment = "opening") => ({ id, text, moment });
+const dayResult = (date, steps) => ({ date, steps, totalCount: steps.length, doneCount: steps.filter((item) => item.done).length });
 
 async function loaded(items = []) {
     request.mockResolvedValueOnce(items);
@@ -76,6 +77,60 @@ describe("Checklists module", () => {
         fireEvent.click(screen.getByRole("button", { name: "Add step" }));
         expect(await screen.findByText("Add unavailable")).toBeInTheDocument();
         expect(screen.getByLabelText("New step")).toHaveValue("Keep this text");
+    });
+
+    it("opens the day page from the checklist link and submits a date", async () => {
+        await loaded();
+        fireEvent.click(screen.getByRole("link", { name: "Tick off a day" }));
+        expect(await screen.findByRole("heading", { name: "Checklist for a day" })).toBeInTheDocument();
+        expect(screen.getByLabelText("Day")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Open day" })).toBeInTheDocument();
+    });
+
+    it("shows progress and persists both tick states for each date", async () => {
+        renderApp("/checklists/day", { modules: [checklists] });
+        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-04" } });
+        request.mockResolvedValueOnce(dayResult("2027-01-04", [step(1, "Count inventory"), step(2, "Sweep floor")]));
+        fireEvent.click(screen.getByRole("button", { name: "Open day" }));
+        expect(await screen.findByText("0 of 2 done")).toBeInTheDocument();
+        const first = screen.getByRole("checkbox", { name: "Count inventory" });
+        request.mockResolvedValueOnce({});
+        fireEvent.click(first);
+        expect(await screen.findByText("1 of 2 done")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("PUT", "/checklist-days/2027-01-04/steps/1", { done: true });
+        request.mockResolvedValueOnce({});
+        fireEvent.click(first);
+        expect(await screen.findByText("0 of 2 done")).toBeInTheDocument();
+        expect(request).toHaveBeenLastCalledWith("PUT", "/checklist-days/2027-01-04/steps/1", { done: false });
+        request.mockResolvedValueOnce(dayResult("2027-01-05", [step(1, "Count inventory")]));
+        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-05" } });
+        fireEvent.click(screen.getByRole("button", { name: "Open day" }));
+        expect(await screen.findByText("0 of 1 done")).toBeInTheDocument();
+    });
+
+    it("shows the empty state and retains the date after a load failure", async () => {
+        renderApp("/checklists/day", { modules: [checklists] });
+        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-04" } });
+        request.mockRejectedValueOnce(new Error("Day unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "Open day" }));
+        expect(await screen.findByText("Day unavailable")).toBeInTheDocument();
+        expect(screen.getByLabelText("Day")).toHaveValue("2027-01-04");
+        request.mockResolvedValueOnce(dayResult("2027-01-04", []));
+        fireEvent.click(screen.getByRole("button", { name: "Open day" }));
+        expect(await screen.findByText("Add steps first")).toBeInTheDocument();
+    });
+
+    it("handles tick failures without losing the checkbox state", async () => {
+        const entry = step(4, "Check delivery");
+        renderApp("/checklists/day", { modules: [checklists] });
+        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2027-01-04" } });
+        request.mockResolvedValueOnce(dayResult("2027-01-04", [entry]));
+        fireEvent.click(screen.getByRole("button", { name: "Open day" }));
+        const checkbox = await screen.findByRole("checkbox", { name: "Check delivery" });
+        request.mockRejectedValueOnce(new Error("Tick unavailable"));
+        fireEvent.click(checkbox);
+        expect(await screen.findByText("Tick unavailable")).toBeInTheDocument();
+        expect(checkbox).not.toBeChecked();
     });
 
     it("shows list failures", async () => {
