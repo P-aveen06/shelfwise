@@ -5,10 +5,12 @@ import ActionButton from "../../components/ActionButton.jsx";
 import ChoiceField from "../../components/ChoiceField.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import Field from "../../components/Field.jsx";
+import Form from "../../components/Form.jsx";
 import Notice from "../../components/Notice.jsx";
 import ProductPicture from "../../components/ProductPicture.jsx";
 import { useLoad } from "../../hooks/use-load.js";
 import { centsToText } from "../../format.js";
+import { sumUp } from "./receipt-lines.js";
 import { todayText } from "../../today.js";
 import Receipt from "./Receipt.jsx";
 import { changeQuantity } from "./receipt-lines.js";
@@ -29,6 +31,9 @@ function TillPage() {
     const [soldOn, setSoldOn] = useState(todayText());
     const [saleError, setSaleError] = useState(null);
     const [savedSale, setSavedSale] = useState(null);
+    const [discount, setDiscount] = useState(null);
+    const [discountError, setDiscountError] = useState(null);
+    const { totalCents } = sumUp(lines);
     const products = data?.products ?? [];
     const categories = data?.categories ?? [];
     const stock = data?.stock ?? [];
@@ -45,7 +50,42 @@ function TillPage() {
         setSavedSale(null);
         setSaleError(null);
         const quantity = lines.find((line) => line.id === product.id)?.quantity ?? 0;
-        if (quantity < product.onHand) setLines((current) => changeQuantity(current, product, 1));
+        if (quantity < product.onHand) {
+            const next = changeQuantity(lines, product, 1);
+            setLines(next);
+            if (discount) recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
+        }
+    }
+
+    function updateQuantity(line, step) {
+        setSavedSale(null);
+        setSaleError(null);
+        const product = available.find((item) => item.id === line.id);
+        if (step > 0 && line.quantity >= (product?.onHand ?? 0)) {
+            setDiscountError(new Error("Not enough stock"));
+            return;
+        }
+        setDiscountError(null);
+        const next = changeQuantity(lines, product, step);
+        setLines(next);
+        if (discount) recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
+    }
+
+    async function checkCode(values) {
+        setDiscountError(null);
+        const checked = await request("POST", "/discounts/check", { code: values.code, totalCents, date: soldOn });
+        setDiscount({ code: values.code, ...checked });
+    }
+
+    async function recheckDiscount(code, amount, date) {
+        try {
+            const checked = await request("POST", "/discounts/check", { code, totalCents: amount, date });
+            setDiscount((current) => current?.code === code ? { ...current, ...checked } : current);
+            setDiscountError(null);
+        } catch (failure) {
+            setDiscount(null);
+            setDiscountError(failure);
+        }
     }
 
     async function finishSale() {
@@ -55,8 +95,11 @@ function TillPage() {
             const sale = await request("POST", "/sales", {
                 soldOn,
                 lines: lines.map((line) => ({ productId: line.id, quantity: line.quantity })),
+                discountCode: discount?.code ?? null,
             });
             setLines([]);
+            setDiscount(null);
+            setDiscountError(null);
             setSavedSale(sale);
             reload();
         } catch (failure) {
@@ -91,9 +134,11 @@ function TillPage() {
                     )}
                 </div>
                 <div className="till-side">
-                    <Receipt lines={lines} date={soldOn} />
+                    <Receipt lines={lines} date={soldOn} onQuantityChange={updateQuantity} discountCode={discount?.code} discountCents={discount?.discountCents} payCents={discount?.payCents} />
                     <Notice>{saleError?.message}</Notice>
-                    <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={setSoldOn} />
+                    <Notice>{discountError?.message}</Notice>
+                    {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
+                    <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) recheckDiscount(discount.code, totalCents, value); }} />
                     <ActionButton variant="primary" onClick={finishSale} onError={setSaleError}>Finish sale</ActionButton>
                     {savedSale ? <p role="status">Sale {savedSale.id} is saved. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>

@@ -30,7 +30,7 @@ describe("Till", () => {
     it("adds taps, reflects available stock and searches by SKU", async () => {
         loaded([pot, mug], [{ productId: 1, onHand: 10 }, { productId: 2, onHand: 0 }]);
         renderApp("/till", { modules: [till] });
-        const button = await screen.findByRole("button", { name: /Clay teapot/ });
+        const button = await screen.findByRole("button", { name: /^Clay teapot/ });
         fireEvent.click(button); fireEvent.click(button);
         expect(screen.getByText("2 x 12.50")).toBeInTheDocument();
         expect(screen.getByText("2 items")).toBeInTheDocument();
@@ -40,7 +40,7 @@ describe("Till", () => {
         expect(empty).toBeDisabled();
         expect(screen.getByText("None left")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name or SKU"), { target: { value: "CLAY-01" } });
-        expect(screen.getByRole("button", { name: /Clay teapot/ })).toBeInTheDocument();
+        expect(screen.getAllByRole("button", { name: /Clay teapot/ })[0]).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /Clay mug/ })).not.toBeInTheDocument();
     });
 
@@ -54,7 +54,7 @@ describe("Till", () => {
         expect(await screen.findByRole("status")).toHaveTextContent("Sale 6 is saved.");
         expect(screen.getByRole("link", { name: "Open sale 6" })).toHaveAttribute("href", "/sales/6");
         expect(screen.getByText("Tap a product to start.")).toBeInTheDocument();
-        expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: "2027-01-31", lines: [{ productId: 1, quantity: 1 }] });
+        expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: "2027-01-31", lines: [{ productId: 1, quantity: 1 }], discountCode: null });
         fireEvent.click(screen.getByRole("button", { name: /Clay teapot/ }));
         expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
@@ -89,6 +89,50 @@ describe("Till", () => {
         lines = changeQuantity(lines, pot, -1);
         expect(lines[0].quantity).toBe(1);
         expect(changeQuantity(lines, pot, -1)).toEqual([]);
+    });
+
+    it("changes receipt quantity and reports stock limits", async () => {
+        loaded([pot], [{ productId: 1, onHand: 1 }]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(screen.getByRole("button", { name: "One more Clay teapot" }));
+        expect(screen.getByText("1 x 12.50")).toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveTextContent("Not enough stock");
+        fireEvent.click(screen.getByRole("button", { name: "One less Clay teapot" }));
+        expect(screen.getByText("Tap a product to start.")).toBeInTheDocument();
+    });
+
+    it("checks, reapplies on receipt changes and removes a discount code", async () => {
+        loaded([pot], [{ productId: 1, onHand: 3 }]);
+        request.mockResolvedValueOnce({ discountCents: 125, payCents: 1125 })
+            .mockResolvedValueOnce({ discountCents: 250, payCents: 2250 });
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use code" }));
+        expect(await screen.findByText("Code SPRING")).toBeInTheDocument();
+        expect(screen.getByText("-1.25")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("POST", "/discounts/check", { code: "SPRING", totalCents: 1250, date: todayText() });
+        fireEvent.click(screen.getByRole("button", { name: "One more Clay teapot" }));
+        expect(await screen.findByText("-2.50")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Remove code SPRING" }));
+        expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
+        expect(screen.queryByText("-1.25")).not.toBeInTheDocument();
+    });
+
+    it("shows discount-check errors and sends null discount code on sale", async () => {
+        loaded([pot]);
+        request.mockRejectedValueOnce(new Error("Code not found"));
+        request.mockResolvedValueOnce({ id: 8 }).mockResolvedValueOnce([pot]).mockResolvedValueOnce([{ productId: 1, onHand: 9 }]).mockResolvedValueOnce([]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.change(await screen.findByLabelText("Discount code"), { target: { value: "UNKNOWN" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use code" }));
+        expect(await screen.findByText("Code not found")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Finish sale" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 8 is saved.");
+        expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: null });
+        expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
     });
 
     it("uses the browser local date", () => {
