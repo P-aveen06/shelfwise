@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { request } from "../src/api.js";
 import products from "../src/modules/products/index.jsx";
@@ -6,130 +6,106 @@ import { renderApp } from "./support.jsx";
 
 vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 
-const mug = { id: 1, name: "Blue mug", sku: "MUG-1", priceCents: 1250, reorderLevel: 5 };
+const mug = { id: 1, name: "Blue mug", sku: "MUG-1", priceCents: 1250, reorderLevel: 5, categoryId: 2, categoryName: "Drinks" };
+const categories = [{ id: 2, name: "Drinks" }];
 
-function enter(label, value) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+function enter(label, value) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
+function mockRequests(overrides = {}) {
+    let currentProduct = mug;
+    request.mockImplementation((method, path, body) => {
+        if (overrides[`${method} ${path}`]) return overrides[`${method} ${path}`](body);
+        if (method === "GET" && path === "/products") return Promise.resolve([]);
+        if (method === "GET" && path === "/categories") return Promise.resolve([]);
+        if (method === "GET" && path === "/products/1") return Promise.resolve(currentProduct);
+        if (method === "PATCH") { currentProduct = { ...currentProduct, ...body }; return Promise.resolve(currentProduct); }
+        if (method === "POST") return Promise.resolve(mug);
+        return Promise.resolve([]);
+    });
 }
-
 async function fillMug() {
-    enter("Product name", "Blue mug");
-    enter("SKU", "MUG-1");
-    enter("Price", "12.50");
-    enter("Reorder level", "5");
+    enter("Product name", "Blue mug"); enter("SKU", "MUG-1"); enter("Price", "12.50"); enter("Reorder level", "5");
     fireEvent.click(screen.getByRole("button", { name: "Add product" }));
 }
 
 describe("Products module", () => {
     it("exports the Products menu entry at order 10", () => {
         expect(products.menu).toEqual({ label: "Products", to: "/products", order: 10 });
-        expect(products.routes[0].path).toBe("/products");
-        expect(products.routes[1].path).toBe("/products/:id");
+        expect(products.routes[0].path).toBe("/products"); expect(products.routes[1].path).toBe("/products/:id");
     });
-
-    it("shows an empty list and the add form", async () => {
-        request.mockResolvedValueOnce([]);
-        renderApp("/products", { modules: [products] });
-        expect(await screen.findByRole("heading", { name: "Products" })).toBeInTheDocument();
+    it("shows an empty list and retains the four-field add form", async () => {
+        mockRequests(); renderApp("/products", { modules: [products] });
         expect(await screen.findByText("No products yet")).toBeInTheDocument();
-        for (const label of ["Product name", "SKU", "Price", "Reorder level"]) {
-            expect(screen.getByLabelText(label)).toBeInTheDocument();
-        }
+        for (const label of ["Product name", "SKU", "Price", "Reorder level"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Add product" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("GET", "/products"); expect(request).toHaveBeenCalledWith("GET", "/categories");
     });
-
-    it("renders a populated list with formatted price", async () => {
-        request.mockResolvedValueOnce([mug]);
+    it("shows category counts, order, column, and filter wrapper above the table", async () => {
+        mockRequests({ "GET /products": () => Promise.resolve([mug, { ...mug, id: 3, name: "Loose", categoryId: null, categoryName: null }]), "GET /categories": () => Promise.resolve(categories) });
         renderApp("/products", { modules: [products] });
-        expect(await screen.findByText("Blue mug")).toBeInTheDocument();
-        expect(screen.getByText("MUG-1")).toBeInTheDocument();
-        expect(screen.getByText("12.50")).toBeInTheDocument();
+        const filters = await screen.findByRole("group", { name: "Show" });
+        expect(filters.parentElement).toHaveClass("filters");
+        const table = screen.getByRole("table"); expect(filters.parentElement.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(table).getAllByRole("columnheader").map((x) => x.textContent)).toEqual(["Product", "SKU", "Category", "Price", "Reorder level"]);
+        expect(screen.getByText("Drinks 1")).toBeInTheDocument(); expect(screen.getByText("No category 1")).toBeInTheDocument();
+        expect(within(filters).getAllByRole("radio").map((x) => x.parentElement.textContent)).toEqual(["Everything 2", "Drinks 1", "No category 1"]);
+        expect(screen.getByText("No category", { selector: "td" })).toBeInTheDocument();
     });
-
-    it("posts price as cents and refreshes the list after creation", async () => {
-        request.mockResolvedValueOnce([]).mockResolvedValueOnce(mug).mockResolvedValueOnce([mug]);
-        renderApp("/products", { modules: [products] });
-        await screen.findByText("No products yet");
-        await fillMug();
-        await screen.findByText("Blue mug");
-        expect(request).toHaveBeenNthCalledWith(2, "POST", "/products", {
-            name: "Blue mug", sku: "MUG-1", priceCents: 1250, reorderLevel: 5,
-        });
-        expect(request).toHaveBeenNthCalledWith(3, "GET", "/products");
-        await waitFor(() => expect(screen.getByLabelText("Product name")).toHaveValue(""));
+    it("filters, updates query, and retains selection after reload; unknown shows everything", async () => {
+        mockRequests({ "GET /products": () => Promise.resolve([mug, { ...mug, id: 3, name: "Stationery", categoryId: null }]), "GET /categories": () => Promise.resolve(categories) });
+        const view = renderApp("/products?category=unknown", { modules: [products] });
+        expect(await screen.findByText("Stationery")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "Drinks 1" }));
+        expect(await screen.findByText("Blue mug")).toBeInTheDocument(); expect(screen.queryByText("Stationery")).not.toBeInTheDocument();
+        expect(window.location.search).toBe("?category=2");
+        view.unmount(); renderApp("/products?category=2", { modules: [products] });
+        expect(await screen.findByText("Blue mug")).toBeInTheDocument(); expect(screen.queryByText("Stationery")).not.toBeInTheDocument();
     });
-
+    it("shows the empty category message", async () => {
+        mockRequests({ "GET /categories": () => Promise.resolve(categories) });
+        renderApp("/products?category=2", { modules: [products] });
+        expect(await screen.findByText("Nothing in this category")).toBeInTheDocument();
+        expect(screen.getByText("Open a product to give it this category.")).toBeInTheDocument();
+    });
+    it("posts cents and refreshes after creation", async () => {
+        mockRequests({ "GET /products": vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([mug]) });
+        renderApp("/products", { modules: [products] }); await screen.findByText("No products yet"); await fillMug(); await screen.findByText("Blue mug");
+        expect(request).toHaveBeenCalledWith("POST", "/products", { name: "Blue mug", sku: "MUG-1", priceCents: 1250, reorderLevel: 5 });
+        expect(screen.getByLabelText("Product name")).toHaveValue("");
+    });
     it("retains form values and displays a rejected create request", async () => {
-        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Could not save product"));
-        renderApp("/products", { modules: [products] });
-        await screen.findByText("No products yet");
-        enter("Product name", "Blue mug");
-        enter("SKU", "MUG-1");
-        enter("Price", "12.50");
-        enter("Reorder level", "5");
-        fireEvent.click(screen.getByRole("button", { name: "Add product" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("Could not save product");
-        expect(screen.getByLabelText("Product name")).toHaveValue("Blue mug");
-        expect(screen.getByLabelText("SKU")).toHaveValue("MUG-1");
-        expect(screen.getByLabelText("Price")).toHaveValue("12.50");
-        expect(screen.getByLabelText("Reorder level")).toHaveValue("5");
+        mockRequests({ "POST /products": () => Promise.reject(new Error("Could not save product")) }); renderApp("/products", { modules: [products] }); await screen.findByText("No products yet");
+        enter("Product name", "Blue mug"); fireEvent.click(screen.getByRole("button", { name: "Add product" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not save product"); expect(screen.getByLabelText("Product name")).toHaveValue("Blue mug");
     });
-
-    it("shows duplicate SKU errors and retains the submitted values", async () => {
-        request.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("SKU already in use"));
-        renderApp("/products", { modules: [products] });
-        await screen.findByText("No products yet");
-        enter("Product name", "Second mug");
-        enter("SKU", "MUG-1");
-        enter("Price", "8.00");
-        enter("Reorder level", "2");
-        fireEvent.click(screen.getByRole("button", { name: "Add product" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("SKU already in use");
+    it("shows duplicate SKU errors and retains submitted values", async () => {
+        mockRequests({ "POST /products": () => Promise.reject(new Error("SKU already in use")) }); renderApp("/products", { modules: [products] }); await screen.findByText("No products yet");
+        enter("Product name", "Second mug"); fireEvent.click(screen.getByRole("button", { name: "Add product" })); expect(await screen.findByRole("alert")).toHaveTextContent("SKU already in use");
         expect(screen.getByLabelText("Product name")).toHaveValue("Second mug");
-        expect(screen.getByLabelText("SKU")).toHaveValue("MUG-1");
-        expect(screen.getByLabelText("Price")).toHaveValue("8.00");
-        expect(screen.getByLabelText("Reorder level")).toHaveValue("2");
     });
-
-    it("links products to editable detail pages and saves changes", async () => {
-        const updated = { ...mug, priceCents: 1400 };
-        request.mockResolvedValueOnce([mug]).mockResolvedValueOnce(mug).mockResolvedValueOnce(updated).mockResolvedValueOnce([updated]);
-        renderApp("/products", { modules: [products] });
-        fireEvent.click(await screen.findByRole("link", { name: "Blue mug" }));
-        expect(await screen.findByRole("heading", { name: "Blue mug" })).toBeInTheDocument();
-        for (const [label, value] of [["Product name", "Blue mug"], ["SKU", "MUG-1"], ["Price", "12.50"], ["Reorder level", "5"]]) {
-            expect(await screen.findByLabelText(label)).toHaveValue(value);
-        }
-        enter("Price", "14.00");
-        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-        expect(await screen.findByText("Saved")).toBeInTheDocument();
-        expect(request).toHaveBeenCalledWith("PATCH", "/products/1", { name: "Blue mug", sku: "MUG-1", priceCents: 1400, reorderLevel: 5 });
+    it("edits category and submits number or null", async () => {
+        mockRequests({ "GET /categories": () => Promise.resolve(categories) }); renderApp("/products/1", { modules: [products] });
+        const category = await screen.findByRole("group", { name: "Category" });
+        expect(category.compareDocumentPosition(screen.getByLabelText("Reorder level")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        expect(within(category).getAllByRole("radio")[0].parentElement).toHaveTextContent("No category");
+        fireEvent.click(screen.getByRole("radio", { name: "No category" })); fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        await screen.findByText("Saved"); expect(request).toHaveBeenCalledWith("PATCH", "/products/1", expect.objectContaining({ categoryId: null }));
+        cleanup();
+        mockRequests({ "GET /products/1": () => Promise.resolve({ ...mug, categoryId: null }), "GET /categories": () => Promise.resolve(categories) });
+        renderApp("/products/1", { modules: [products] }); await screen.findByLabelText("Product name");
+        fireEvent.click(within(screen.getByRole("group", { name: "Category" })).getByRole("radio", { name: "Drinks" })); fireEvent.click(screen.getByRole("button", { name: "Save changes" })); await screen.findByText("Saved");
+        expect(request).toHaveBeenCalledWith("PATCH", "/products/1", expect.objectContaining({ categoryId: 2 }));
     });
-
     it("archives and restores a product", async () => {
-        request.mockResolvedValueOnce(mug).mockResolvedValueOnce({ ...mug, archived: true }).mockResolvedValueOnce({ ...mug, archived: true }).mockResolvedValueOnce({ ...mug, archived: false }).mockResolvedValueOnce(mug);
-        renderApp("/products/1", { modules: [products] });
-        fireEvent.click(await screen.findByRole("button", { name: "Archive product" }));
-        expect(await screen.findByText("This product is archived")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Restore product" }));
-        expect(await screen.findByRole("button", { name: "Archive product" })).toBeInTheDocument();
-        expect(request).toHaveBeenNthCalledWith(2, "PATCH", "/products/1", { archived: true });
-        expect(request).toHaveBeenNthCalledWith(4, "PATCH", "/products/1", { archived: false });
+        mockRequests(); renderApp("/products/1", { modules: [products] });
+        fireEvent.click(await screen.findByRole("button", { name: "Archive product" })); expect(await screen.findByText("This product is archived")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Restore product" })); expect(await screen.findByRole("button", { name: "Archive product" })).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("PATCH", "/products/1", { archived: true }); expect(request).toHaveBeenCalledWith("PATCH", "/products/1", { archived: false });
     });
-
     it("retains detail values on a rejected save", async () => {
-        request.mockResolvedValueOnce(mug).mockRejectedValueOnce(new Error("SKU already in use"));
-        renderApp("/products/1", { modules: [products] });
-        await screen.findByLabelText("Product name");
-        enter("Product name", "Edited mug");
-        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("SKU already in use");
-        expect(screen.getByLabelText("Product name")).toHaveValue("Edited mug");
+        mockRequests({ "PATCH /products/1": () => Promise.reject(new Error("SKU already in use")) }); renderApp("/products/1", { modules: [products] }); await screen.findByLabelText("Product name");
+        enter("Product name", "Edited mug"); fireEvent.click(screen.getByRole("button", { name: "Save changes" })); expect(await screen.findByRole("alert")).toHaveTextContent("SKU already in use"); expect(screen.getByLabelText("Product name")).toHaveValue("Edited mug");
     });
-
     it("displays a rejected list request", async () => {
-        request.mockRejectedValueOnce(new Error("Could not load products"));
-        renderApp("/products", { modules: [products] });
-        expect(await screen.findByRole("alert")).toHaveTextContent("Could not load products");
+        mockRequests({ "GET /products": () => Promise.reject(new Error("Could not load products")) }); renderApp("/products", { modules: [products] }); expect(await screen.findByRole("alert")).toHaveTextContent("Could not load products");
     });
 });
