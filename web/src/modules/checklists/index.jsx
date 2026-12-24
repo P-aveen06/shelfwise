@@ -25,8 +25,7 @@ function ChecklistsPage() {
     }
 
     const columns = [
-        { header: "Step", render: (step) => step.text },
-        { header: "Moment", render: (step) => step.moment },
+        { header: "Step", render: (step) => `${step.text} ${step.moment}` },
         { header: "Actions", render: (step) => <ActionButton variant="danger" onClick={() => deleteStep(step)} onError={setDeleteError}>Delete {step.text}</ActionButton> },
     ];
 
