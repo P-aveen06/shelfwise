@@ -14,7 +14,40 @@ test("POST /api/products creates a product with a numeric ID and archived false"
 
     assert.equal(response.status, 201);
     assert.equal(typeof response.body.id, "number");
-    assert.deepEqual(response.body, { id: 1, ...product, archived: false, categoryId: null, categoryName: null });
+    assert.deepEqual(response.body, { id: 1, ...product, archived: false, categoryId: null, categoryName: null, picture: "box", color: "sand" });
+});
+
+test("POST and GET support product picture and color choices", async (t) => {
+    const request = await startApp(t);
+    const created = await postProduct(request, { ...product, picture: "cup", color: "green" });
+    assert.equal(created.body.picture, "cup");
+    assert.equal(created.body.color, "green");
+    assert.deepEqual((await request("GET", `/api/products/${created.body.id}`)).body, created.body);
+
+    for (const picture of ["box", "bag", "bottle", "cup", "apple", "soap", "notebook", "pen", "gift", "shirt", "plant", "candle"]) {
+        assert.equal((await postProduct(request, { ...product, sku: `P-${picture}`, picture })).body.picture, picture);
+    }
+    for (const color of ["sand", "green", "orange", "blue", "violet", "teal", "pink", "gray"]) {
+        assert.equal((await postProduct(request, { ...product, sku: `C-${color}`, color })).body.color, color);
+    }
+});
+
+test("PATCH can change color without changing the picture or other fields", async (t) => {
+    const request = await startApp(t);
+    const created = await postProduct(request, { ...product, picture: "cup", color: "green" });
+    const updated = await request("PATCH", `/api/products/${created.body.id}`, { color: "blue" });
+    assert.deepEqual(updated.body, { ...created.body, color: "blue" });
+});
+
+test("invalid picture and color choices are rejected", async (t) => {
+    const request = await startApp(t);
+    const created = await postProduct(request);
+    assert.deepEqual(await postProduct(request, { ...product, sku: "MUG-2", picture: "car" }), {
+        status: 400, body: { error: "picture must be one of box, bag, bottle, cup, apple, soap, notebook, pen, gift, shirt, plant, candle" },
+    });
+    assert.deepEqual(await request("PATCH", `/api/products/${created.body.id}`, { color: "gold" }), {
+        status: 400, body: { error: "color must be one of sand, green, orange, blue, violet, teal, pink, gray" },
+    });
 });
 
 test("GET /api/products lists products in case-insensitive name order", async (t) => {
@@ -67,7 +100,7 @@ test("PATCH /api/products/:id updates supported fields and preserves omitted fie
         assert.equal(response.body.id, id);
     }
     assert.deepEqual((await request("GET", `/api/products/${id}`)).body, {
-        id, name: "Green mug", sku: "MUG-2", priceCents: 0, reorderLevel: 8, archived: true, categoryId: null, categoryName: null,
+        id, name: "Green mug", sku: "MUG-2", priceCents: 0, reorderLevel: 8, archived: true, categoryId: null, categoryName: null, picture: "box", color: "sand",
     });
 });
 

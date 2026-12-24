@@ -27,8 +27,13 @@ function assertUniqueSku(db, sku, id) {
     }
 }
 
+const pictureChoices = ["box", "bag", "bottle", "cup", "apple", "soap", "notebook", "pen", "gift", "shirt", "plant", "candle"];
+const colorChoices = ["sand", "green", "orange", "blue", "violet", "teal", "pink", "gray"];
+
 const productReaders = {
     name: readText,
+    picture: (body, field) => readChoice(body, field, pictureChoices),
+    color: (body, field) => readChoice(body, field, colorChoices),
     sku: readText,
     priceCents: (body, field) => readWholeNumber(body, field, { min: 0 }),
     reorderLevel: (body, field) => readWholeNumber(body, field, { min: 0 }),
@@ -61,18 +66,22 @@ function assertCategoryExists(db, categoryId) {
 
 export function routes(api, db) {
     addMissingColumn(db, "products", "categoryId", "INTEGER REFERENCES categories(id) ON DELETE SET NULL");
+    addMissingColumn(db, "products", "picture", "TEXT NOT NULL DEFAULT 'box'");
+    addMissingColumn(db, "products", "color", "TEXT NOT NULL DEFAULT 'sand'");
     api.post("/products", (request, response) => {
         const name = readText(request.body, "name");
         const sku = readText(request.body, "sku");
         const priceCents = readWholeNumber(request.body, "priceCents", { min: 0 });
         const reorderLevel = readWholeNumber(request.body, "reorderLevel", { min: 0 });
         const categoryId = readWholeNumber(request.body, "categoryId", { min: 1, optional: true });
+        const picture = readChoice(request.body, "picture", pictureChoices, { fallback: "box" });
+        const color = readChoice(request.body, "color", colorChoices, { fallback: "sand" });
         assertCategoryExists(db, categoryId);
         assertUniqueSku(db, sku);
         const result = db.prepare(`
-            INSERT INTO products (name, sku, priceCents, reorderLevel, categoryId)
-            VALUES (?, ?, ?, ?, ?)
-        `).run(name, sku, priceCents, reorderLevel, categoryId);
+            INSERT INTO products (name, sku, priceCents, reorderLevel, categoryId, picture, color)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(name, sku, priceCents, reorderLevel, categoryId, picture, color);
         const product = getProduct(db, Number(result.lastInsertRowid));
         response.status(201).json(productFromRow(product));
     });
