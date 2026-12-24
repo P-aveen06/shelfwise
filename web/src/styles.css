@@ -174,6 +174,79 @@ tbody tr:last-child td { border-bottom: 0 }
 .filters .choice:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px }
 .filters .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
 
+[data-color="sand"] {
+    --picture-bg: light-dark(#f0e8cb, #40371a);
+    --picture-line: light-dark(#8a6d1d, #ecd48a);
+}
+[data-color="green"] {
+    --picture-bg: light-dark(#dfe8c9, #2b3a1c);
+    --picture-line: light-dark(#4f6826, #c0dc93);
+}
+[data-color="orange"] {
+    --picture-bg: light-dark(#f3dcc8, #44291a);
+    --picture-line: light-dark(#80451c, #f0b98f);
+}
+[data-color="blue"] {
+    --picture-bg: light-dark(#d5e3f1, #1c3247);
+    --picture-line: light-dark(#2c5a87, #a4cbf0);
+}
+[data-color="violet"] {
+    --picture-bg: light-dark(#e3dcf1, #302748);
+    --picture-line: light-dark(#574193, #c9b8f2);
+}
+[data-color="teal"] {
+    --picture-bg: light-dark(#cfeae6, #153833);
+    --picture-line: light-dark(#1a665e, #8fd8cd);
+}
+[data-color="pink"] {
+    --picture-bg: light-dark(#f6dcd9, #472420);
+    --picture-line: light-dark(#983a30, #f3aca3);
+}
+[data-color="gray"] {
+    --picture-bg: light-dark(#e4e4de, #33352d);
+    --picture-line: light-dark(#54564c, #cfd0c4);
+}
+.product-picture {
+    display: grid;
+    place-items: center;
+    background: var(--picture-bg);
+    color: var(--picture-line);
+}
+.product-picture svg {
+    width: 45%;
+    max-width: 4.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.product-title {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+.product-title .product-picture {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: var(--radius);
+}
+.choice .product-picture {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 0.375rem;
+}
+.choice .product-picture svg {
+    width: 70%;
+}
+.color-dot {
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--picture-line);
+    border-radius: 50%;
+    background: var(--picture-bg);
+}
+
 @media (max-width: 30rem) {
     .bar-chart li {
         grid-template-columns: 1fr auto;
