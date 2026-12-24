@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
 import DataTable from "../../components/DataTable.jsx";
@@ -10,33 +10,33 @@ import Notice from "../../components/Notice.jsx";
 import ProductPicture, { colorNames, pictureNames } from "../../components/ProductPicture.jsx";
 import { useLoad } from "../../hooks/use-load.js";
 import { centsToText, textToCents } from "../../format.js";
+import ProductCard from "./ProductCard.jsx";
 
-const columns = [
-    { header: "Product", render: (product) => <Link to={`/products/${product.id}`}>{product.name}</Link> },
-    { header: "SKU", render: (product) => product.sku },
-    { header: "Category", render: (product) => product.categoryName || "No category" },
-    { header: "Price", render: (product) => centsToText(product.priceCents) },
-    { header: "Reorder level", render: (product) => product.reorderLevel },
-];
+const emptyColumns = [];
 
 function ProductsPage() {
     const loadProducts = useCallback(async () => {
-        const [products, categories] = await Promise.all([request("GET", "/products"), request("GET", "/categories")]);
-        return { products, categories };
+        const [products, categories, stock] = await Promise.all([request("GET", "/products"), request("GET", "/categories"), request("GET", "/stock")]);
+        return { products, categories, stock };
     }, []);
     const { data, error, reload } = useLoad(loadProducts, []);
     const [searchParams, setSearchParams] = useSearchParams();
     const categories = data?.categories ?? [];
     const products = data?.products ?? [];
+    const stock = data?.stock ?? [];
+    const withStock = products.map((product) => ({ ...product, ...(stock.find((item) => item.productId === product.id) ?? { onHand: 0, low: 0 <= product.reorderLevel }) }));
+    const lowCount = withStock.filter((product) => product.low).length;
     const selected = searchParams.get("category") ?? "all";
     const selectedIsCategory = categories.some((category) => String(category.id) === selected);
-    let filtered = products;
-    if (selected === "none") filtered = products.filter((product) => product.categoryId == null);
-    if (selectedIsCategory) filtered = products.filter((product) => String(product.categoryId) === selected);
+    let filtered = withStock;
+    if (selected === "none") filtered = withStock.filter((product) => product.categoryId == null);
+    else if (selected === "low") filtered = withStock.filter((product) => product.low);
+    else if (selectedIsCategory) filtered = withStock.filter((product) => String(product.categoryId) === selected);
     const choices = [
         { value: "all", label: `Everything ${products.length}` },
         ...categories.map((category) => ({ value: String(category.id), label: `${category.name} ${products.filter((product) => product.categoryId === category.id).length}` })),
         ...(products.some((product) => product.categoryId == null) ? [{ value: "none", label: `No category ${products.filter((product) => product.categoryId == null).length}` }] : []),
+        { value: "low", label: `To order ${lowCount}` },
     ];
 
     async function addProduct(values) {
@@ -51,16 +51,24 @@ function ProductsPage() {
 
     return (
         <main>
-            <h2>Products</h2>
+            <div className="product-title"><h2>Products</h2></div>
             <Notice>{error?.message}</Notice>
-            {categories.length > 0 ? <div className="filters"><ChoiceField label="Show" name="category" choices={choices} value={selectedIsCategory || selected === "none" || selected === "all" ? selected : "all"} onChange={(value) => setSearchParams(value === "all" ? {} : { category: value }, { replace: true })} /></div> : null}
-            <DataTable columns={columns} rows={filtered} emptyText={selected !== "all" && (selected === "none" || selectedIsCategory) ? "Nothing in this category" : "No products yet"} emptyHint={selected !== "all" && (selected === "none" || selectedIsCategory) ? "Open a product to give it this category." : "Add your first product with the form below."} />
-            <Form initialValues={{ name: "", sku: "", price: "", reorderLevel: "" }} submitLabel="Add product" onSubmit={addProduct}>
+            <p className="lead">{products.length} on the shelves, {lowCount} to order</p>
+            <div className="filters"><ChoiceField label="Show" name="category" choices={choices} value={selectedIsCategory || selected === "none" || selected === "low" || selected === "all" ? selected : "all"} onChange={(value) => setSearchParams(value === "all" ? {} : { category: value }, { replace: true })} /></div>
+            <div className="with-side">
+                <section aria-label="Products">
+                    {filtered.length ? <ul className="shelf">{filtered.map((product) => <ProductCard key={product.id} product={product} onHand={product.onHand} low={product.low} />)}</ul> : <DataTable columns={emptyColumns} rows={[]} emptyText={products.length === 0 ? "No products yet" : "Nothing here"} emptyHint={products.length === 0 ? "Add your first product with the form on this page." : "Choose Everything to see all products."} />}
+                </section>
+                <section>
+                    <h3>Add a product</h3>
+                    <Form initialValues={{ name: "", sku: "", price: "", reorderLevel: "" }} submitLabel="Add product" onSubmit={addProduct}>
                 <Field label="Product name" name="name" />
                 <Field label="SKU" name="sku" />
                 <Field label="Price" name="price" inputMode="decimal" />
                 <Field label="Reorder level" name="reorderLevel" inputMode="numeric" />
-            </Form>
+                    </Form>
+                </section>
+            </div>
         </main>
     );
 }

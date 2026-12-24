@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { request } from "../src/api.js";
 import products from "../src/modules/products/index.jsx";
+import ProductCard from "../src/modules/products/ProductCard.jsx";
 import ProductPicture, { colorNames, pictureNames } from "../src/components/ProductPicture.jsx";
 import { renderApp } from "./support.jsx";
 
@@ -17,6 +19,7 @@ function mockRequests(overrides = {}) {
         if (overrides[`${method} ${path}`]) return overrides[`${method} ${path}`](body);
         if (method === "GET" && path === "/products") return Promise.resolve([]);
         if (method === "GET" && path === "/categories") return Promise.resolve([]);
+        if (method === "GET" && path === "/stock") return Promise.resolve([]);
         if (method === "GET" && path === "/products/1") return Promise.resolve(currentProduct);
         if (method === "PATCH") { currentProduct = { ...currentProduct, ...body }; return Promise.resolve(currentProduct); }
         if (method === "POST") return Promise.resolve(mug);
@@ -38,18 +41,18 @@ describe("Products module", () => {
         expect(await screen.findByText("No products yet")).toBeInTheDocument();
         for (const label of ["Product name", "SKU", "Price", "Reorder level"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Add product" })).toBeInTheDocument();
-        expect(request).toHaveBeenCalledWith("GET", "/products"); expect(request).toHaveBeenCalledWith("GET", "/categories");
+        expect(request).toHaveBeenCalledWith("GET", "/products"); expect(request).toHaveBeenCalledWith("GET", "/categories"); expect(request).toHaveBeenCalledWith("GET", "/stock");
     });
-    it("shows category counts, order, column, and filter wrapper above the table", async () => {
+    it("shows category counts and shelf cards with filter wrapper", async () => {
         mockRequests({ "GET /products": () => Promise.resolve([mug, { ...mug, id: 3, name: "Loose", categoryId: null, categoryName: null }]), "GET /categories": () => Promise.resolve(categories) });
         renderApp("/products", { modules: [products] });
         const filters = await screen.findByRole("group", { name: "Show" });
         expect(filters.parentElement).toHaveClass("filters");
-        const table = screen.getByRole("table"); expect(filters.parentElement.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(within(table).getAllByRole("columnheader").map((x) => x.textContent)).toEqual(["Product", "SKU", "Category", "Price", "Reorder level"]);
+        const shelf = screen.getByRole("list"); expect(shelf).toHaveClass("shelf"); expect(filters.parentElement.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(shelf).getAllByRole("listitem")).toHaveLength(2); expect(screen.getByText("2 on the shelves, 2 to order")).toBeInTheDocument();
         expect(screen.getByText("Drinks 1")).toBeInTheDocument(); expect(screen.getByText("No category 1")).toBeInTheDocument();
-        expect(within(filters).getAllByRole("radio").map((x) => x.parentElement.textContent)).toEqual(["Everything 2", "Drinks 1", "No category 1"]);
-        expect(screen.getByText("No category", { selector: "td" })).toBeInTheDocument();
+        expect(within(filters).getAllByRole("radio").map((x) => x.parentElement.textContent)).toEqual(["Everything 2", "Drinks 1", "No category 1", "To order 2"]);
+        expect(screen.getByText("Loose")).toBeInTheDocument();
     });
     it("filters, updates query, and retains selection after reload; unknown shows everything", async () => {
         mockRequests({ "GET /products": () => Promise.resolve([mug, { ...mug, id: 3, name: "Stationery", categoryId: null }]), "GET /categories": () => Promise.resolve(categories) });
@@ -64,8 +67,48 @@ describe("Products module", () => {
     it("shows the empty category message", async () => {
         mockRequests({ "GET /categories": () => Promise.resolve(categories) });
         renderApp("/products?category=2", { modules: [products] });
-        expect(await screen.findByText("Nothing in this category")).toBeInTheDocument();
-        expect(screen.getByText("Open a product to give it this category.")).toBeInTheDocument();
+        expect(await screen.findByText("No products yet")).toBeInTheDocument();
+        expect(screen.getByText("Add your first product with the form on this page.")).toBeInTheDocument();
+    });
+    it("renders stock-aware card structure and stock widths", () => {
+        const { container } = render(<MemoryRouter><ProductCard product={mug} onHand={10} low={false} /></MemoryRouter>);
+        const card = container.querySelector("li.product-card");
+        expect(card.firstElementChild).toHaveClass("product-picture");
+        expect(card.children[1]).toHaveClass("product-facts");
+        expect(within(card).getByRole("link", { name: "Blue mug" })).toHaveClass("product-name");
+        expect(within(card).getByText("MUG-1")).toBeInTheDocument();
+        expect(within(card).getByText("10 left")).toBeInTheDocument();
+        expect(within(card).getByText("12.50")).toBeInTheDocument();
+        expect(within(card).getByText("each")).toBeInTheDocument();
+        expect(card.querySelector(".stock-bar")).toHaveAttribute("data-low", "false");
+        expect(card.querySelector(".stock-bar span")).toHaveStyle({ width: "50%" });
+        expect(render(<MemoryRouter><ProductCard product={{ ...mug, reorderLevel: 1 }} onHand={8} /></MemoryRouter>).container.querySelector(".stock-bar span")).toHaveStyle({ width: "100%" });
+        expect(render(<MemoryRouter><ProductCard product={{ ...mug, reorderLevel: 0 }} onHand={2} /></MemoryRouter>).container.querySelector(".stock-bar span")).toHaveStyle({ width: "100%" });
+        const zero = render(<MemoryRouter><ProductCard product={{ ...mug, reorderLevel: 0 }} onHand={0} low /></MemoryRouter>).container.querySelector("li");
+        expect(zero.querySelector(".stock-bar span")).toHaveStyle({ width: "0%" });
+        expect(zero.querySelector(".stock-bar")).toHaveAttribute("data-low", "true");
+        expect(within(zero).getByText("0 left, order now")).toHaveClass("low");
+        expect(zero.querySelector(".price-tag").firstElementChild.tagName).toBe("STRONG");
+        expect(zero.querySelector(".price-tag").lastElementChild).toHaveTextContent("each");
+    });
+    it("shows an empty low-stock choice and keeps filters when there are no categories", async () => {
+        mockRequests({ "GET /products": () => Promise.resolve([mug]), "GET /stock": () => Promise.resolve([{ productId: mug.id, onHand: 9, low: false }]) });
+        renderApp("/products?category=low", { modules: [products] });
+        expect(await screen.findByText("Nothing here")).toBeInTheDocument();
+        expect(screen.getByText("Choose Everything to see all products.")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Everything 1" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "To order 0" })).toBeChecked();
+    });
+    it("filters low stock and retains the filter when there are no categories", async () => {
+        const low = { ...mug, id: 5, name: "Low", reorderLevel: 4 };
+        const stocked = { ...mug, id: 6, name: "Stocked", reorderLevel: 4 };
+        mockRequests({ "GET /products": () => Promise.resolve([low, stocked]), "GET /stock": () => Promise.resolve([{ productId: 5, onHand: 1, low: true }, { productId: 6, onHand: 8, low: false }]) });
+        renderApp("/products", { modules: [products] });
+        expect(await screen.findByText("2 on the shelves, 1 to order")).toBeInTheDocument();
+        expect(screen.getByText("1 left, order now")).toBeInTheDocument();
+        expect(screen.getByText("8 left")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "To order 1" }));
+        expect(screen.getByText("Low")).toBeInTheDocument(); expect(screen.queryByText("Stocked")).not.toBeInTheDocument();
     });
     it("posts cents and refreshes after creation", async () => {
         mockRequests({ "GET /products": vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([mug]) });
@@ -143,7 +186,7 @@ describe("Products module", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         await screen.findByText("Saved");
         expect(request).toHaveBeenCalledWith("PATCH", "/products/1", expect.objectContaining({ picture: "cup", color: "green" }));
-        await screen.findByRole("radio", { name: "Cup" }).then((radio) => expect(radio).toBeChecked());
+        await vi.waitFor(() => expect(screen.getByRole("radio", { name: "Cup" })).toBeChecked());
         expect(screen.getByRole("radio", { name: "Green" })).toBeChecked();
     });
     it("displays a rejected list request", async () => {
