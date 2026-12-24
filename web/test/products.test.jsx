@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { request } from "../src/api.js";
 import products from "../src/modules/products/index.jsx";
@@ -8,6 +8,8 @@ import ProductPicture, { colorNames, pictureNames } from "../src/components/Prod
 import { renderApp } from "./support.jsx";
 
 vi.mock("../src/api.js", () => ({ request: vi.fn() }));
+
+afterEach(() => window.localStorage.clear());
 
 const mug = { id: 1, name: "Blue mug", sku: "MUG-1", priceCents: 1250, reorderLevel: 5, categoryId: 2, categoryName: "Drinks", picture: "box", color: "sand" };
 const categories = [{ id: 2, name: "Drinks" }];
@@ -64,6 +66,42 @@ describe("Products module", () => {
         view.unmount(); renderApp("/products?category=2", { modules: [products] });
         expect(await screen.findByText("Blue mug")).toBeInTheDocument(); expect(screen.queryByText("Stationery")).not.toBeInTheDocument();
     });
+    it("searches names and SKUs without changing Show counts and switches between shelf and list", async () => {
+        const second = { ...mug, id: 3, name: "Oak tray", sku: "OT1", categoryId: null, categoryName: null, priceCents: 425, reorderLevel: 1 };
+        mockRequests({ "GET /products": () => Promise.resolve([mug, second]), "GET /stock": () => Promise.resolve([{ productId: 1, onHand: 3, low: true }, { productId: 3, onHand: 8, low: false }]) });
+        renderApp("/products", { modules: [products] });
+        expect(await screen.findByText("Blue mug")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Everything 2" })).toBeInTheDocument();
+        enter("Find a product", "oak");
+        expect(screen.getByText("Oak tray")).toBeInTheDocument();
+        expect(screen.queryByText("Blue mug")).not.toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Everything 2" })).toBeInTheDocument();
+        enter("Find a product", "mug-1");
+        expect(screen.getByText("Blue mug")).toBeInTheDocument();
+        expect(screen.queryByText("Oak tray")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "List" }));
+        expect(screen.getByRole("table")).toBeInTheDocument();
+        expect(within(screen.getByRole("table")).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Product", "SKU", "Category", "Price", "Left", "Order at"]);
+        expect(screen.getByRole("link", { name: "Blue mug" })).toHaveAttribute("href", "/products/1");
+        expect(screen.getByText("12.50")).toBeInTheDocument();
+        expect(screen.getByText("3, order now")).toHaveClass("low");
+        expect(screen.getByText("5")).toBeInTheDocument();
+        enter("Find a product", "oak");
+        expect(screen.getByText("No category")).toBeInTheDocument();
+        expect(screen.getByText("4.25")).toBeInTheDocument();
+        expect(screen.getByText("8 left")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "Shelf" }));
+        expect(screen.getByText("each")).toBeInTheDocument();
+        expect(screen.queryByText("Order at")).not.toBeInTheDocument();
+    });
+    it("shows the updated hint when no product matches", async () => {
+        mockRequests({ "GET /products": () => Promise.resolve([mug]) });
+        renderApp("/products", { modules: [products] });
+        await screen.findByText("Blue mug");
+        enter("Find a product", "no match");
+        expect(screen.getByText("Nothing here")).toBeInTheDocument();
+        expect(screen.getByText("Choose Everything or change the words to find.")).toBeInTheDocument();
+    });
     it("shows the empty category message", async () => {
         mockRequests({ "GET /categories": () => Promise.resolve(categories) });
         renderApp("/products?category=2", { modules: [products] });
@@ -95,7 +133,7 @@ describe("Products module", () => {
         mockRequests({ "GET /products": () => Promise.resolve([mug]), "GET /stock": () => Promise.resolve([{ productId: mug.id, onHand: 9, low: false }]) });
         renderApp("/products?category=low", { modules: [products] });
         expect(await screen.findByText("Nothing here")).toBeInTheDocument();
-        expect(screen.getByText("Choose Everything to see all products.")).toBeInTheDocument();
+        expect(screen.getByText("Choose Everything or change the words to find.")).toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "Everything 1" })).toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "To order 0" })).toBeChecked();
     });
