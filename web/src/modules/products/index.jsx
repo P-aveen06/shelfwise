@@ -7,6 +7,7 @@ import Field from "../../components/Field.jsx";
 import ChoiceField from "../../components/ChoiceField.jsx";
 import Form from "../../components/Form.jsx";
 import Notice from "../../components/Notice.jsx";
+import ProductPicture, { colorNames, pictureNames } from "../../components/ProductPicture.jsx";
 import { useLoad } from "../../hooks/use-load.js";
 import { centsToText, textToCents } from "../../format.js";
 
@@ -82,6 +83,8 @@ function ProductPage() {
             priceCents: textToCents(values.price),
             reorderLevel: Number(values.reorderLevel),
             categoryId: values.categoryId === "" ? null : Number(values.categoryId),
+            picture: values.picture,
+            color: values.color,
         });
         reload();
         return product;
@@ -94,19 +97,23 @@ function ProductPage() {
     }
 
     if (!data) return <main><Notice>{error?.message}</Notice></main>;
-    const initialValues = { name: data.name, sku: data.sku, price: centsToText(data.priceCents), reorderLevel: String(data.reorderLevel), categoryId: data.categoryId == null ? "" : String(data.categoryId) };
+    const initialValues = { name: data.name, sku: data.sku, price: centsToText(data.priceCents), reorderLevel: String(data.reorderLevel), categoryId: data.categoryId == null ? "" : String(data.categoryId), color: data.color ?? "sand", picture: data.picture ?? "box" };
     return (
         <main>
-            <h2>{data.name}</h2>
+            <div className="product-title"><ProductPicture picture={initialValues.picture} color={initialValues.color} /><h2>{data.name}</h2></div>
             <Notice>{error?.message}</Notice>
             <Notice>{actionError?.message}</Notice>
             {data.archived ? <p>This product is archived</p> : null}
-            <Form key={`${data.id}-${data.name}-${data.sku}-${data.priceCents}-${data.reorderLevel}-${data.categoryId ?? ""}`} initialValues={initialValues} submitLabel="Save changes" onSubmit={async (values) => { await save(values); setSaved(true); }}>
+            <Form key={JSON.stringify(initialValues)} initialValues={initialValues} submitLabel="Save changes" onSubmit={async (values) => { await save(values); setSaved(true); }}>
+                {(values) => <>
                 <Field label="Product name" name="name" />
                 <Field label="SKU" name="sku" />
                 <Field label="Price" name="price" inputMode="decimal" />
                 <Field label="Reorder level" name="reorderLevel" inputMode="numeric" />
                 <ChoiceField label="Category" name="categoryId" choices={[{ value: "", label: "No category" }, ...data.categories.map((category) => ({ value: String(category.id), label: category.name }))]} />
+                <ChoiceField label="Color" name="color" choices={colorNames.map((name) => ({ value: name, label: <><span className="color-dot" data-color={name} aria-hidden="true" />{name[0].toUpperCase() + name.slice(1)}</> }))} />
+                <ChoiceField label="Picture" name="picture" choices={pictureNames.map((name) => ({ value: name, label: <><ProductPicture picture={name} color={values.color} />{name[0].toUpperCase() + name.slice(1)}</> }))} />
+            </>}
             </Form>
             {saved ? <p>Saved</p> : null}
             {data.archived
