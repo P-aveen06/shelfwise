@@ -54,7 +54,7 @@ function TillPage() {
         if (quantity < product.onHand) {
             const next = changeQuantity(lines, product, 1);
             setLines(next);
-            if (discount) recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
+            if (discount) void recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
         }
     }
 
@@ -69,7 +69,7 @@ function TillPage() {
         setDiscountError(null);
         const next = changeQuantity(lines, product, step);
         setLines(next);
-        if (discount) recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
+        if (discount) void recheckDiscount(discount.code, sumUp(next).totalCents, soldOn);
     }
 
     async function checkCode(values) {
@@ -143,7 +143,7 @@ function TillPage() {
                     <Notice>{saleError?.message}</Notice>
                     <Notice>{discountError?.message}</Notice>
                     {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
-                    <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) recheckDiscount(discount.code, totalCents, value); }} />
+                    <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) void recheckDiscount(discount.code, totalCents, value); }} />
                     <ActionButton variant="primary" onClick={finishSale} onError={setSaleError}>Finish sale</ActionButton>
                     {savedSale ? <p role="status">Sale {savedSale.id} is saved. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>

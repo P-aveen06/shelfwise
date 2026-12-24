@@ -148,6 +148,48 @@ describe("Till", () => {
         expect(await screen.findByText("Code is not valid on this date")).toBeInTheDocument();
     });
 
+    it("sends updated discount-check payloads after receipt and date changes", async () => {
+        loaded([pot], [{ productId: 1, onHand: 3 }]);
+        request.mockResolvedValue({ discountCents: 250, payCents: 2250 });
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use code" }));
+        expect(await screen.findByText("Code SPRING")).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "One more Clay teapot" }));
+        await screen.findByText("-2.50");
+        expect(request).toHaveBeenCalledWith("POST", "/discounts/check", {
+            code: "SPRING", totalCents: 2500, date: todayText(),
+        });
+
+        fireEvent.change(screen.getByLabelText("Sale date"), { target: { value: "2027-06-01" } });
+        await screen.findByText("-2.50");
+        expect(request).toHaveBeenCalledWith("POST", "/discounts/check", {
+            code: "SPRING", totalCents: 2500, date: "2027-06-01",
+        });
+    });
+
+    it("sends the applied discount code and clears it after a successful sale", async () => {
+        loaded([pot]);
+        request.mockResolvedValueOnce({ discountCents: 125, payCents: 1125 })
+            .mockResolvedValueOnce({ id: 9 })
+            .mockResolvedValueOnce([pot])
+            .mockResolvedValueOnce([{ productId: 1, onHand: 9 }])
+            .mockResolvedValueOnce([]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use code" }));
+        expect(await screen.findByText("Code SPRING")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Finish sale" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 9 is saved.");
+        expect(request).toHaveBeenCalledWith("POST", "/sales", {
+            soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: "SPRING",
+        });
+        expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
+    });
+
     it("uses the browser local date", () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2027, 0, 31, 23, 30));
