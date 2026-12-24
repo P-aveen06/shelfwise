@@ -1,6 +1,6 @@
 import { badRequest, conflict, notFound } from "../../shared/errors.js";
 import { readChanges, readChoice, readId, readText, readWholeNumber } from "../../shared/validation.js";
-import { updateRow } from "../../shared/sql.js";
+import { addMissingColumn, updateRow } from "../../shared/sql.js";
 
 export const tables = `
     CREATE TABLE IF NOT EXISTS products (
@@ -32,6 +32,7 @@ const productReaders = {
     sku: readText,
     priceCents: (body, field) => readWholeNumber(body, field, { min: 0 }),
     reorderLevel: (body, field) => readWholeNumber(body, field, { min: 0 }),
+    categoryId: (body, field) => readWholeNumber(body, field, { min: 1, optional: true }),
     archived: (body, field) => {
         try {
             return Number(readChoice(body, field, [true, false]));
@@ -44,43 +45,63 @@ const productReaders = {
     },
 };
 
+function getProduct(db, id) {
+    return db.prepare(`
+        SELECT products.*, categories.name AS categoryName
+        FROM products LEFT JOIN categories ON categories.id = products.categoryId
+        WHERE products.id = ?
+    `).get(id);
+}
+
+function assertCategoryExists(db, categoryId) {
+    if (categoryId !== null && !db.prepare("SELECT id FROM categories WHERE id = ?").get(categoryId)) {
+        throw notFound("Category not found");
+    }
+}
+
 export function routes(api, db) {
+    addMissingColumn(db, "products", "categoryId", "INTEGER REFERENCES categories(id) ON DELETE SET NULL");
     api.post("/products", (request, response) => {
         const name = readText(request.body, "name");
         const sku = readText(request.body, "sku");
         const priceCents = readWholeNumber(request.body, "priceCents", { min: 0 });
         const reorderLevel = readWholeNumber(request.body, "reorderLevel", { min: 0 });
+        const categoryId = readWholeNumber(request.body, "categoryId", { min: 1, optional: true });
+        assertCategoryExists(db, categoryId);
         assertUniqueSku(db, sku);
         const result = db.prepare(`
-            INSERT INTO products (name, sku, priceCents, reorderLevel)
-            VALUES (?, ?, ?, ?)
-        `).run(name, sku, priceCents, reorderLevel);
-        const product = db.prepare("SELECT * FROM products WHERE id = ?").get(Number(result.lastInsertRowid));
+            INSERT INTO products (name, sku, priceCents, reorderLevel, categoryId)
+            VALUES (?, ?, ?, ?, ?)
+        `).run(name, sku, priceCents, reorderLevel, categoryId);
+        const product = getProduct(db, Number(result.lastInsertRowid));
         response.status(201).json(productFromRow(product));
     });
 
     api.get("/products", (request, response) => {
         const archived = request.query.archived === "true";
-        const products = db.prepare("SELECT * FROM products WHERE archived = ? ORDER BY name COLLATE NOCASE, name").all(archived ? 1 : 0);
+        const products = db.prepare(`SELECT products.*, categories.name AS categoryName
+            FROM products LEFT JOIN categories ON categories.id = products.categoryId
+            WHERE products.archived = ? ORDER BY products.name COLLATE NOCASE, products.name`).all(archived ? 1 : 0);
         response.json(products.map(productFromRow));
     });
 
     api.patch("/products/:id", (request, response) => {
         const id = readId(request.params, "id");
         const changes = readChanges(request.body, productReaders);
+        if (Object.hasOwn(changes, "categoryId")) assertCategoryExists(db, changes.categoryId);
         if (Object.hasOwn(changes, "sku")) {
             assertUniqueSku(db, changes.sku, id);
         }
-        const product = updateRow(db, "products", id, changes);
-        if (!product) {
+        const updated = updateRow(db, "products", id, changes);
+        if (!updated) {
             throw notFound("Product not found");
         }
-        response.json(productFromRow(product));
+        response.json(productFromRow(getProduct(db, id)));
     });
 
     api.get("/products/:id", (request, response) => {
         const id = readId(request.params, "id");
-        const product = db.prepare("SELECT * FROM products WHERE id = ?").get(id);
+        const product = getProduct(db, id);
         if (!product) {
             throw notFound("Product not found");
         }
