@@ -88,6 +88,16 @@ describe("Products module", () => {
         expect(zero.querySelector(".stock-bar span")).toHaveStyle({ width: "0%" });
         expect(zero.querySelector(".stock-bar")).toHaveAttribute("data-low", "true");
         expect(within(zero).getByText("0 left, order now")).toHaveClass("low");
+        expect(zero.querySelector(".price-tag").firstElementChild.tagName).toBe("STRONG");
+        expect(zero.querySelector(".price-tag").lastElementChild).toHaveTextContent("each");
+    });
+    it("shows an empty low-stock choice and keeps filters when there are no categories", async () => {
+        mockRequests({ "GET /products": () => Promise.resolve([mug]), "GET /stock": () => Promise.resolve([{ productId: mug.id, onHand: 9, low: false }]) });
+        renderApp("/products?category=low", { modules: [products] });
+        expect(await screen.findByText("Nothing here")).toBeInTheDocument();
+        expect(screen.getByText("Choose Everything to see all products.")).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Everything 1" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "To order 0" })).toBeChecked();
     });
     it("filters low stock and retains the filter when there are no categories", async () => {
         const low = { ...mug, id: 5, name: "Low", reorderLevel: 4 };
@@ -176,7 +186,7 @@ describe("Products module", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         await screen.findByText("Saved");
         expect(request).toHaveBeenCalledWith("PATCH", "/products/1", expect.objectContaining({ picture: "cup", color: "green" }));
-        await screen.findByRole("radio", { name: "Cup" }).then((radio) => expect(radio).toBeChecked());
+        await vi.waitFor(() => expect(screen.getByRole("radio", { name: "Cup" })).toBeChecked());
         expect(screen.getByRole("radio", { name: "Green" })).toBeChecked();
     });
     it("displays a rejected list request", async () => {

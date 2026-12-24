@@ -24,7 +24,7 @@ function ProductsPage() {
     const categories = data?.categories ?? [];
     const products = data?.products ?? [];
     const stock = data?.stock ?? [];
-    const withStock = products.map((product) => ({ ...product, ...(stock.find((item) => item.productId === product.id) ?? { onHand: 0, low: product.reorderLevel > 0 }) }));
+    const withStock = products.map((product) => ({ ...product, ...(stock.find((item) => item.productId === product.id) ?? { onHand: 0, low: 0 <= product.reorderLevel }) }));
     const lowCount = withStock.filter((product) => product.low).length;
     const selected = searchParams.get("category") ?? "all";
     const selectedIsCategory = categories.some((category) => String(category.id) === selected);
