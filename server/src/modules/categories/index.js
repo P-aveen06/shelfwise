@@ -22,7 +22,11 @@ function isUniqueViolation(error) {
 
 export function routes(api, db) {
     api.get("/categories", (_request, response) => {
-        response.json(db.prepare("SELECT id, name FROM categories ORDER BY name COLLATE NOCASE, name").all());
+        response.json(db.prepare(`
+            SELECT categories.id, categories.name, COUNT(products.id) AS productCount
+            FROM categories LEFT JOIN products ON products.categoryId = categories.id AND products.archived = 0
+            GROUP BY categories.id ORDER BY categories.name COLLATE NOCASE, categories.name
+        `).all());
     });
 
     api.post("/categories", (request, response) => {

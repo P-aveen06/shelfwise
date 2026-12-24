@@ -14,7 +14,7 @@ test("POST /api/products creates a product with a numeric ID and archived false"
 
     assert.equal(response.status, 201);
     assert.equal(typeof response.body.id, "number");
-    assert.deepEqual(response.body, { id: 1, ...product, archived: false });
+    assert.deepEqual(response.body, { id: 1, ...product, archived: false, categoryId: null, categoryName: null });
 });
 
 test("GET /api/products lists products in case-insensitive name order", async (t) => {
@@ -67,7 +67,7 @@ test("PATCH /api/products/:id updates supported fields and preserves omitted fie
         assert.equal(response.body.id, id);
     }
     assert.deepEqual((await request("GET", `/api/products/${id}`)).body, {
-        id, name: "Green mug", sku: "MUG-2", priceCents: 0, reorderLevel: 8, archived: true,
+        id, name: "Green mug", sku: "MUG-2", priceCents: 0, reorderLevel: 8, archived: true, categoryId: null, categoryName: null,
     });
 });
 
