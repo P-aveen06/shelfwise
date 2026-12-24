@@ -13,7 +13,7 @@ export function routes(api, db) {
 
         const rows = db.prepare(`
             SELECT s.soldOn AS date, COUNT(DISTINCT s.id) AS saleCount,
-                COALESCE(SUM(sl.quantity * sl.priceCents), 0) AS totalCents
+                COALESCE(SUM(sl.quantity * sl.priceCents), 0) - (SELECT COALESCE(SUM(s2.discountCents), 0) FROM sales s2 WHERE s2.soldOn = s.soldOn) AS totalCents
             FROM sales s
             LEFT JOIN sale_lines sl ON sl.saleId = s.id
             WHERE s.soldOn >= ? AND s.soldOn <= ?

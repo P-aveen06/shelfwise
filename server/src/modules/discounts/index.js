@@ -12,6 +12,18 @@ export const tables = `
     )
 `;
 
+export function workOutDiscount(db, code, totalCents, date) {
+    const discount = db.prepare("SELECT * FROM discounts WHERE code = ?").get(code);
+    if (!discount) throw notFound("Code not found");
+    if ((discount.startsOn !== null && date < discount.startsOn) || (discount.endsOn !== null && date > discount.endsOn)) {
+        throw conflict("Code is not valid on this date");
+    }
+    const discountCents = discount.kind === "percent"
+        ? Math.floor(totalCents * discount.value / 100)
+        : Math.min(totalCents, discount.value);
+    return { code: discount.code, discountCents, payCents: totalCents - discountCents };
+}
+
 export function routes(api, db) {
     api.post("/discounts", (request, response) => {
         const code = readText(request.body, "code").toUpperCase();
@@ -40,15 +52,7 @@ export function routes(api, db) {
         const code = readText(request.body, "code");
         const totalCents = readWholeNumber(request.body, "totalCents", { min: 0 });
         const date = readDate(request.body, "date");
-        const discount = db.prepare("SELECT * FROM discounts WHERE code = ?").get(code);
-        if (!discount) throw notFound("Code not found");
-        if ((discount.startsOn !== null && date < discount.startsOn) || (discount.endsOn !== null && date > discount.endsOn)) {
-            throw conflict("Code is not valid on this date");
-        }
-        const discountCents = discount.kind === "percent"
-            ? Math.floor(totalCents * discount.value / 100)
-            : Math.min(totalCents, discount.value);
-        response.json({ code: discount.code, discountCents, payCents: totalCents - discountCents });
+        response.json(workOutDiscount(db, code, totalCents, date));
     });
 
     api.delete("/discounts/:id", (request, response) => {
