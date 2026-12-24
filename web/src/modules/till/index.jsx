@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
@@ -33,6 +33,7 @@ function TillPage() {
     const [savedSale, setSavedSale] = useState(null);
     const [discount, setDiscount] = useState(null);
     const [discountError, setDiscountError] = useState(null);
+    const discountCheck = useRef(0);
     const { totalCents } = sumUp(lines);
     const products = data?.products ?? [];
     const categories = data?.categories ?? [];
@@ -78,11 +79,15 @@ function TillPage() {
     }
 
     async function recheckDiscount(code, amount, date) {
+        const checkId = discountCheck.current + 1;
+        discountCheck.current = checkId;
         try {
             const checked = await request("POST", "/discounts/check", { code, totalCents: amount, date });
+            if (discountCheck.current !== checkId) return;
             setDiscount((current) => current?.code === code ? { ...current, ...checked } : current);
             setDiscountError(null);
         } catch (failure) {
+            if (discountCheck.current !== checkId) return;
             setDiscount(null);
             setDiscountError(failure);
         }

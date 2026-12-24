@@ -135,6 +135,19 @@ describe("Till", () => {
         expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
     });
 
+    it("shows an API message when an applied code becomes invalid after a date change", async () => {
+        loaded([pot], [{ productId: 1, onHand: 3 }]);
+        request.mockResolvedValueOnce({ discountCents: 125, payCents: 1125 })
+            .mockRejectedValueOnce(new Error("Code is not valid on this date"));
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use code" }));
+        expect(await screen.findByText("Code SPRING")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Sale date"), { target: { value: "2028-01-01" } });
+        expect(await screen.findByText("Code is not valid on this date")).toBeInTheDocument();
+    });
+
     it("uses the browser local date", () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2027, 0, 31, 23, 30));
