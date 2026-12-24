@@ -74,7 +74,7 @@ test("sale detail, summaries, validation and saved prices", async (t) => {
     await sale(request, [{ productId: item.id, quantity: 1 }], "2027-01-31");
     await sale(request, [{ productId: item.id, quantity: 1 }], "2027-02-01");
     assert.deepEqual((await request("GET", "/api/sales/summary?from=2027-01-01&to=2027-01-31")).body, { saleCount: 2, itemCount: 3, totalCents: 975 });
-    assert.deepEqual((await request("GET", `/api/sales/${first.body.id}`)).body, { id: first.body.id, soldOn: "2027-01-01", totalCents: 650, lines: [{ productId: item.id, name: item.name, quantity: 2, priceCents: 325 }] });
+    assert.deepEqual((await request("GET", `/api/sales/${first.body.id}`)).body, { id: first.body.id, soldOn: "2027-01-01", discountCode: null, discountCents: 0, totalCents: 650, lines: [{ productId: item.id, name: item.name, quantity: 2, priceCents: 325 }] });
     assert.deepEqual(await request("GET", "/api/sales/999999"), { status: 404, body: { error: "Sale not found" } });
     assert.deepEqual(await request("GET", "/api/sales/summary?to=2027-03-01"), { status: 400, body: { error: "from is required" } });
     assert.equal((await request("GET", "/api/sales/summary?from=2027-02-30&to=2027-03-01")).status, 400);
