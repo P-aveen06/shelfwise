@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { request } from "../../api.js";
 import ActionButton from "../../components/ActionButton.jsx";
+import CashPanel from "./CashPanel.jsx";
 import ChoiceField from "../../components/ChoiceField.jsx";
 import DataTable from "../../components/DataTable.jsx";
 import Field from "../../components/Field.jsx";
@@ -93,7 +94,7 @@ function TillPage() {
         }
     }
 
-    async function finishSale() {
+    async function finishSale(changeCents) {
         setSaleError(null);
         setSavedSale(null);
         try {
@@ -105,10 +106,12 @@ function TillPage() {
             setLines([]);
             setDiscount(null);
             setDiscountError(null);
-            setSavedSale(sale);
+            setSavedSale({ ...sale, changeCents });
             reload();
+            return true;
         } catch (failure) {
             setSaleError(failure);
+            return false;
         }
     }
 
@@ -144,8 +147,8 @@ function TillPage() {
                     <Notice>{discountError?.message}</Notice>
                     {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
                     <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) void recheckDiscount(discount.code, totalCents, value); }} />
-                    <ActionButton variant="primary" onClick={finishSale} onError={setSaleError}>Finish sale</ActionButton>
-                    {savedSale ? <p role="status">Sale {savedSale.id} is saved. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
+                    <CashPanel amountCents={discount?.payCents ?? totalCents} onPay={finishSale} onError={setSaleError} />
+                    {savedSale ? <p role="status">Sale {savedSale.id} is saved. Give back {centsToText(savedSale.changeCents)}. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>
             </div>
         </section>
