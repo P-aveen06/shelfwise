@@ -8,6 +8,66 @@ async function save(request, date = "2027-01-04", values = count) {
     return request("PUT", `/api/cash-counts/${date}`, values);
 }
 
+test("adds up notes and coins without saving a cash count", async (t) => {
+    const request = await startApp(t);
+    assert.deepEqual(await request("POST", "/api/cash-counts/add-up", {
+        pieces: [{ valueCents: 5000, count: 3 }, { valueCents: 200, count: 7 }],
+    }), {
+        status: 200,
+        body: {
+            totalCents: 16400,
+            pieces: [
+                { valueCents: 5000, count: 3, subtotalCents: 15000 },
+                { valueCents: 200, count: 7, subtotalCents: 1400 },
+            ],
+        },
+    });
+    assert.deepEqual(await request("GET", "/api/cash-counts"), { status: 200, body: [] });
+    assert.deepEqual(await request("POST", "/api/cash-counts/add-up", { pieces: [] }), {
+        status: 200, body: { totalCents: 0, pieces: [] },
+    });
+});
+
+test("accepts every denomination and rejects unsupported values", async (t) => {
+    const request = await startApp(t);
+    const denominations = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    const supported = await request("POST", "/api/cash-counts/add-up", {
+        pieces: denominations.map((valueCents) => ({ valueCents, count: 1 })),
+    });
+    assert.equal(supported.status, 200);
+    assert.equal(supported.body.totalCents, 18888);
+    const unsupported = await request("POST", "/api/cash-counts/add-up", {
+        pieces: [{ valueCents: 3, count: 1 }],
+    });
+    assert.deepEqual(unsupported, { status: 400, body: { error: "Unknown note or coin" } });
+});
+
+test("validates add-up pieces and nonnegative counts", async (t) => {
+    const request = await startApp(t);
+    assert.equal((await request("POST", "/api/cash-counts/add-up", {
+        pieces: [{ valueCents: 1, count: 0 }],
+    })).status, 200);
+    assert.deepEqual(await request("POST", "/api/cash-counts/add-up", {
+        pieces: [{ valueCents: 1, count: -1 }],
+    }), { status: 400, body: { error: "count must be at least 0" } });
+    assert.deepEqual(await request("POST", "/api/cash-counts/add-up", { pieces: {} }), {
+        status: 400, body: { error: "pieces must be a list" },
+    });
+    assert.deepEqual(await request("POST", "/api/cash-counts/add-up", {}), {
+        status: 400, body: { error: "pieces must be a list" },
+    });
+});
+
+test("deletes saved counts and reports missing counts", async (t) => {
+    const request = await startApp(t);
+    await save(request);
+    assert.equal((await request("DELETE", "/api/cash-counts/2027-01-04")).status, 204);
+    assert.deepEqual(await request("DELETE", "/api/cash-counts/2027-01-05"), {
+        status: 404, body: { error: "Count not found" },
+    });
+    assert.deepEqual(await request("GET", "/api/cash-counts"), { status: 200, body: [] });
+});
+
 test("saves and calculates a cash count", async (t) => {
     const request = await startApp(t);
     assert.deepEqual(await save(request), {
