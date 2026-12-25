@@ -13,6 +13,7 @@ import { centsToText } from "../../format.js";
 import { sumUp } from "./receipt-lines.js";
 import { todayText } from "../../today.js";
 import Receipt from "./Receipt.jsx";
+import HeldSales from "./HeldSales.jsx";
 import { changeQuantity } from "./receipt-lines.js";
 
 const emptyColumns = [];
@@ -25,11 +26,13 @@ function TillPage() {
         return { products, stock, categories };
     }, []);
     const { data, error, reload } = useLoad(loadTill, []);
+    const { data: heldSales = [], reload: reloadHeldSales } = useLoad(() => request("GET", "/held-sales"), []);
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState("all");
     const [lines, setLines] = useState([]);
     const [soldOn, setSoldOn] = useState(todayText());
     const [saleError, setSaleError] = useState(null);
+    const [holdError, setHoldError] = useState(null);
     const [savedSale, setSavedSale] = useState(null);
     const [discount, setDiscount] = useState(null);
     const [discountError, setDiscountError] = useState(null);
@@ -93,6 +96,38 @@ function TillPage() {
         }
     }
 
+    async function putOnHold(values) {
+        setHoldError(null);
+        if (!lines.length) { setHoldError(new Error("Add at least one line")); return; }
+        try {
+            await request("POST", "/held-sales", {
+                name: values.name, heldOn: soldOn,
+                lines: lines.map((line) => ({ productId: line.id, quantity: line.quantity })),
+            });
+            setLines([]);
+            setDiscount(null);
+            setDiscountError(null);
+            reloadHeldSales();
+        } catch (failure) {
+            setHoldError(failure);
+        }
+    }
+
+    async function pickUp(sale) {
+        setHoldError(null);
+        if (lines.length) { setHoldError(new Error("Finish this sale or put it on hold first")); return; }
+        try {
+            await request("DELETE", `/held-sales/${sale.id}`);
+            setLines(sale.lines.map((line) => ({ id: line.productId, name: line.name, priceCents: line.priceCents, quantity: line.quantity })));
+            setSoldOn(sale.heldOn);
+            setDiscount(null);
+            setDiscountError(null);
+            reloadHeldSales();
+        } catch (failure) {
+            setHoldError(failure);
+        }
+    }
+
     async function finishSale() {
         setSaleError(null);
         setSavedSale(null);
@@ -137,14 +172,17 @@ function TillPage() {
                             </button>;
                         })}</div>
                     )}
+                    <HeldSales sales={heldSales} onPickUp={pickUp} onError={setHoldError} />
                 </div>
                 <div className="till-side">
                     <Receipt lines={lines} date={soldOn} onQuantityChange={updateQuantity} discountCode={discount?.code} discountCents={discount?.discountCents} payCents={discount?.payCents} />
                     <Notice>{saleError?.message}</Notice>
                     <Notice>{discountError?.message}</Notice>
+                    <Notice>{holdError?.message}</Notice>
                     {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
                     <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) void recheckDiscount(discount.code, totalCents, value); }} />
                     <ActionButton variant="primary" onClick={finishSale} onError={setSaleError}>Finish sale</ActionButton>
+                    <Form initialValues={{ name: "" }} submitLabel="Put on hold" onSubmit={putOnHold}><Field label="Hold for" name="name" /></Form>
                     {savedSale ? <p role="status">Sale {savedSale.id} is saved. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>
             </div>

@@ -10,8 +10,8 @@ vi.mock("../src/api.js", () => ({ request: vi.fn() }));
 
 const pot = { id: 1, name: "Clay teapot", sku: "CLAY-01", priceCents: 1250, picture: "cup", color: "sand", categoryId: null };
 const mug = { id: 2, name: "Clay mug", sku: "MUG-02", priceCents: 450, picture: "cup", color: "blue", categoryId: null };
-function loaded(products = [pot], stock = [{ productId: 1, onHand: 10 }], categories = []) {
-    request.mockResolvedValueOnce(products).mockResolvedValueOnce(stock).mockResolvedValueOnce(categories);
+function loaded(products = [pot], stock = [{ productId: 1, onHand: 10 }], categories = [], heldSales = []) {
+    request.mockResolvedValueOnce(products).mockResolvedValueOnce(stock).mockResolvedValueOnce(categories).mockResolvedValueOnce(heldSales);
 }
 
 describe("Till", () => {
@@ -67,7 +67,7 @@ describe("Till", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Add at least one line");
 
         cleanup();
-        request.mockReset().mockRejectedValueOnce(new Error("Products unavailable"));
+        request.mockReset().mockImplementation((_method, path) => path === "/held-sales" ? Promise.resolve([]) : Promise.reject(new Error("Products unavailable")));
         renderApp("/till", { modules: [till] });
         expect(await screen.findByRole("alert")).toHaveTextContent("Products unavailable");
     });
@@ -188,6 +188,50 @@ describe("Till", () => {
             soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: "SPRING",
         });
         expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
+    });
+
+    it("loads held sales separately and holds the receipt with its date", async () => {
+        loaded([pot], [{ productId: 1, onHand: 10 }], [], [{ id: 21, name: "Lina", heldOn: "2027-01-31", itemCount: 2, totalCents: 2500, lines: [] }]);
+        request.mockResolvedValueOnce({ id: 22 });
+        request.mockResolvedValueOnce([]);
+        renderApp("/till", { modules: [till] });
+        expect(await screen.findByText("On hold: Lina")).toBeInTheDocument();
+        expect(request).toHaveBeenCalledWith("GET", "/held-sales");
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(screen.getByRole("button", { name: "One more Clay teapot" }));
+        fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
+        fireEvent.change(screen.getByLabelText("Hold for"), { target: { value: "Lina" } });
+        fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
+        await screen.findByText("Tap a product to start.");
+        expect(request).toHaveBeenCalledWith("POST", "/held-sales", { name: "Lina", heldOn: todayText(), lines: [{ productId: 1, quantity: 2 }] });
+        expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
+    });
+
+    it("rejects holding an empty receipt", async () => {
+        loaded([]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: "Put on hold" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Add at least one line");
+        expect(request).not.toHaveBeenCalledWith("POST", "/held-sales", expect.anything());
+    });
+
+    it("picks up held prices onto an empty receipt", async () => {
+        loaded([pot], [{ productId: 1, onHand: 10 }], [], [{ id: 5, name: "Lina", heldOn: "2027-02-01", itemCount: 2, totalCents: 2000, lines: [{ productId: 1, name: "Clay teapot", priceCents: 1000, quantity: 2 }] }]);
+        request.mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: "Pick up Lina" }));
+        expect(request).toHaveBeenCalledWith("DELETE", "/held-sales/5");
+        expect(await screen.findByText("2 x 10.00")).toBeInTheDocument();
+    });
+
+    it("refuses pickup while the receipt has lines", async () => {
+        loaded([pot], [{ productId: 1, onHand: 10 }], [], [{ id: 5, name: "Lina", heldOn: todayText(), itemCount: 2, totalCents: 2500, lines: [{ productId: 1, name: "Clay teapot", priceCents: 1250, quantity: 2 }] }]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(await screen.findByRole("button", { name: "Pick up Lina" }));
+        expect(await screen.findByText("Finish this sale or put it on hold first")).toBeInTheDocument();
+        expect(screen.getByText("On hold: Lina")).toBeInTheDocument();
+        expect(request).not.toHaveBeenCalledWith("DELETE", "/held-sales/5");
     });
 
     it("uses the browser local date", () => {
