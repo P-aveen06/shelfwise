@@ -276,7 +276,10 @@ tbody tr:last-child td { border-bottom: 0 }
 .till-product > span:not(.product-picture) { font-weight: 600 }
 .till-product small { grid-column: 1 / -1; color: var(--muted) }
 .till-side { display: grid; gap: 1rem }
-.till-side > button { min-height: 3.25rem; font-size: 1.0625rem }
+.cash > button { min-height: 3.25rem; font-size: 1.0625rem }
+.cash { display: grid; gap: 1rem }
+.change { display: flex; align-items: baseline; justify-content: space-between; margin: 0; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) }
+.change strong { font-size: 1.5rem; font-variant-numeric: tabular-nums }
 .receipt { padding: 1.5rem 1.25rem 2rem; background: conic-gradient(from -45deg at 50% 100%, transparent 90deg, var(--surface) 0) 0 100% / 0.875rem 0.4375rem repeat-x, linear-gradient(var(--surface) 0 0) 0 0 / 100% calc(100% - 0.4375rem) no-repeat; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875rem }
 .receipt h2, .receipt .receipt-date { display: block; margin: 0; text-align: center }
 .receipt ul { margin: 1rem 0; padding: 0.5rem 0; border-block: 1px dashed var(--control-border); list-style: none }

@@ -137,6 +137,20 @@ describe("Sales module", () => {
         expect(screen.getByLabelText("To")).toHaveValue("2026-03-02");
     });
 
+    it("shows discount details before the total, and omits them when absent", async () => {
+        request.mockResolvedValueOnce({ id: 4, soldOn: "2026-03-04", totalCents: 2250, discountCode: "SPRING", discountCents: 250, lines: [] });
+        renderApp("/sales/4", { modules: [sales] });
+        expect(await screen.findByText("Code SPRING: -2.50")).toBeInTheDocument();
+        expect(screen.getByText("Total: 22.50")).toBeInTheDocument();
+        expect(screen.getByText("Code SPRING: -2.50").compareDocumentPosition(screen.getByText("Total: 22.50")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        cleanup();
+        request.mockReset().mockResolvedValueOnce({ id: 5, soldOn: "2026-03-05", totalCents: 1000, lines: [] });
+        renderApp("/sales/5", { modules: [sales] });
+        expect(await screen.findByText("Total: 10.00")).toBeInTheDocument();
+        expect(screen.queryByText(/^Code /)).not.toBeInTheDocument();
+    });
+
     it("loads each sale detail and reports rejected detail requests", async () => {
         request.mockResolvedValueOnce({ id: 2, soldOn: "2026-03-04", totalCents: 2500, lines: [{ name: "Violet planter", quantity: 1, priceCents: 2500 }] });
         renderApp("/sales/2", { modules: [sales] });

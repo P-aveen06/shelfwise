@@ -89,7 +89,7 @@ function SaleDetailPage() {
         { header: "Sale line", render: (line) => `${line.quantity} x ${line.name}` },
         { header: "Price", render: (line) => centsToText(line.quantity * line.priceCents) },
     ];
-    return <main><h2>Sale {id}</h2><Notice>{error?.message}</Notice>{sale ? <><p>{sale.soldOn}</p><DataTable columns={lineColumns} rows={sale.lines} emptyText="No lines" /><p>Total: {centsToText(sale.totalCents)}</p></> : null}<Link to="/sales">Back to sales</Link></main>;
+    return <main><h2>Sale {id}</h2><Notice>{error?.message}</Notice>{sale ? <><p>{sale.soldOn}</p><DataTable columns={lineColumns} rows={sale.lines} emptyText="No lines" />{sale.discountCode ? <p>Code {sale.discountCode}: -{centsToText(sale.discountCents)}</p> : null}<p>Total: {centsToText(sale.totalCents)}</p></> : null}<Link to="/sales">Back to sales</Link></main>;
 }
 
 export default { menu: { label: "Sales", to: "/sales", order: 40 }, routes: [{ path: "/sales", element: <SalesPage /> }, { path: "/sales/:id", element: <SaleDetailPage /> }] };
