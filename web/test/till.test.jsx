@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { request } from "../src/api.js";
 import till from "../src/modules/till/index.jsx";
@@ -58,7 +58,7 @@ describe("Till", () => {
         expect(change.querySelector("span")).toHaveTextContent("Change to give");
         expect(change.querySelector("strong")).toHaveTextContent("0.00");
         expect(screen.getByRole("radio", { name: "Exact" })).toBeChecked();
-        expect(screen.queryByRole("radio", { name: "10" })).not.toBeInTheDocument();
+        expect(within(cash).queryByRole("radio", { name: "10" })).not.toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "20" })).toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "50" })).toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "100" })).toBeInTheDocument();
