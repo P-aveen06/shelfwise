@@ -183,9 +183,9 @@ function TillPage() {
                     <Receipt lines={lines} date={soldOn} onQuantityChange={updateQuantity} discountCode={discount?.code} discountCents={discount?.discountCents} payCents={discount?.payCents} />
                     <Notice>{discountError?.message}</Notice>
                     <Notice>{holdError?.message}</Notice>
+                    <CashPanel key={totalCents} amountCents={discount?.payCents ?? totalCents} onTakeCash={finishSale} error={saleError?.message} />
                     {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
                     <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) void recheckDiscount(discount.code, totalCents, value); }} />
-                    <CashPanel key={totalCents} amountCents={discount?.payCents ?? totalCents} onTakeCash={finishSale} error={saleError?.message} />
                     <Form initialValues={{ name: "" }} submitLabel="Put on hold" onSubmit={putOnHold}><Field label="Hold for" name="name" /></Form>
                     {savedSale ? <p role="status">Sale {savedSale.id} is saved. Give back {centsToText(savedSale.changeCents)}. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>

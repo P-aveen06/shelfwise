@@ -49,6 +49,14 @@ describe("Till", () => {
         request.mockResolvedValueOnce({ id: 6 }).mockResolvedValueOnce([pot]).mockResolvedValueOnce([{ productId: 1, onHand: 9 }]).mockResolvedValueOnce([]);
         renderApp("/till", { modules: [till] });
         fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        const receipt = document.querySelector(".receipt");
+        const cash = document.querySelector(".cash");
+        expect(cash.tagName).toBe("DIV");
+        expect(receipt.parentElement.children[receipt.parentElement.children.length - 4]).toBe(cash);
+        expect(screen.queryByRole("button", { name: "Finish sale" })).not.toBeInTheDocument();
+        const change = cash.querySelector("p.change");
+        expect(change.querySelector("span")).toHaveTextContent("Change to give");
+        expect(change.querySelector("strong")).toHaveTextContent("0.00");
         expect(screen.getByRole("radio", { name: "Exact" })).toBeChecked();
         expect(screen.queryByRole("radio", { name: "10" })).not.toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "20" })).toBeInTheDocument();
@@ -61,6 +69,15 @@ describe("Till", () => {
         expect(await screen.findByRole("status")).toHaveTextContent("Sale 6 is saved. Give back 7.50.");
         expect(screen.getByRole("radio", { name: "Exact" })).toBeChecked();
         expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: null });
+    });
+
+    it("calculates change for an Other amount above the total", async () => {
+        loaded([pot]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+        fireEvent.change(screen.getByLabelText("Amount given"), { target: { value: "20" } });
+        expect(screen.getByText("Change to give").parentElement).toHaveTextContent("7.50");
     });
 
     it("shows Other and refuses insufficient or non-numeric amounts", async () => {
