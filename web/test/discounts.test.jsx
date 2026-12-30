@@ -19,7 +19,7 @@ async function create(name, value, kind = "percent") {
     enter("New code", name);
     enter("Value", value);
     if (kind === "amount") fireEvent.click(screen.getByLabelText("Amount off"));
-    fireEvent.click(screen.getByRole("button", { name: "Add code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add discount" }));
 }
 
 describe("Discounts module", () => {
@@ -36,7 +36,7 @@ describe("Discounts module", () => {
         await open();
         expect(screen.getByRole("heading", { name: "New code" })).toBeInTheDocument();
         for (const label of ["New code", "Value", "First day", "Last day"]) expect(screen.getByLabelText(label)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Add code" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add discount" })).toBeInTheDocument();
         expect(screen.getByLabelText("Percent off")).toBeChecked();
         expect(screen.getByLabelText("Amount off")).toBeInTheDocument();
     });
@@ -58,19 +58,19 @@ describe("Discounts module", () => {
         enter("New code", "DATED"); enter("Value", "10");
         enter("First day", "2026-01-02"); enter("Last day", "2026-01-03");
         request.mockResolvedValueOnce({}).mockResolvedValueOnce([]);
-        fireEvent.click(screen.getByRole("button", { name: "Add code" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add discount" }));
         expect(request).toHaveBeenCalledWith("POST", "/discounts", { code: "DATED", kind: "percent", value: 10, startsOn: "2026-01-02", endsOn: "2026-01-03" });
         await waitFor(() => expect(request).toHaveBeenLastCalledWith("GET", "/discounts"));
         enter("New code", "UNDATED"); enter("Value", "10");
         request.mockResolvedValueOnce({}).mockResolvedValueOnce([]);
-        fireEvent.click(screen.getByRole("button", { name: "Add code" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add discount" }));
         expect(request).toHaveBeenCalledWith("POST", "/discounts", { code: "UNDATED", kind: "percent", value: 10 });
     });
 
     it("shows API validation errors and retains values after rejected creates", async () => {
         await open();
         request.mockRejectedValueOnce(new Error("code is required"));
-        enter("Value", "10"); fireEvent.click(screen.getByRole("button", { name: "Add code" }));
+        enter("Value", "10"); fireEvent.click(screen.getByRole("button", { name: "Add discount" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("code is required");
         request.mockRejectedValueOnce(new Error("Code already exists"));
         await create("SPRING10", "10");

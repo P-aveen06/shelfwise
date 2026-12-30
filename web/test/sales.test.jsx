@@ -137,6 +137,15 @@ describe("Sales module", () => {
         expect(screen.getByLabelText("To")).toHaveValue("2026-03-02");
     });
 
+    it("shows the discount code before the total on a sale detail", async () => {
+        request.mockResolvedValueOnce({ id: 4, soldOn: "2026-03-04", totalCents: 2250, discountCode: "SPRING", discountCents: 250, lines: [{ name: "Violet planter", quantity: 2, priceCents: 1250 }] });
+        renderApp("/sales/4", { modules: [sales] });
+        const code = await screen.findByText("Code SPRING: -2.50");
+        const total = screen.getByText("Total: 22.50");
+        expect(code.tagName).toBe("P");
+        expect(code.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it("loads each sale detail and reports rejected detail requests", async () => {
         request.mockResolvedValueOnce({ id: 2, soldOn: "2026-03-04", totalCents: 2500, lines: [{ name: "Violet planter", quantity: 1, priceCents: 2500 }] });
         renderApp("/sales/2", { modules: [sales] });
