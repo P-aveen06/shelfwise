@@ -58,7 +58,7 @@ function DiscountsPage() {
             <Notice>{deleteError?.message}</Notice>
             <DataTable columns={columns} rows={discounts ?? []} emptyText="No discount codes yet" />
             <h3>New code</h3>
-            <Form initialValues={{ code: "", kind: "percent", value: "", startsOn: "", endsOn: "" }} submitLabel="Add code" onSubmit={addCode}>
+            <Form initialValues={{ code: "", kind: "percent", value: "", startsOn: "", endsOn: "" }} submitLabel="Add discount" onSubmit={addCode}>
                 <>
                     <Field label="New code" name="code" />
                     <Field label="Value" name="value" inputMode="decimal" />
