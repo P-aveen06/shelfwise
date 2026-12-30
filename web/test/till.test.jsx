@@ -44,14 +44,50 @@ describe("Till", () => {
         expect(screen.queryByRole("button", { name: /Clay mug/ })).not.toBeInTheDocument();
     });
 
+    it("offers ordered cash tenders and calculates change for a note", async () => {
+        loaded([pot]);
+        request.mockResolvedValueOnce({ id: 6 }).mockResolvedValueOnce([pot]).mockResolvedValueOnce([{ productId: 1, onHand: 9 }]).mockResolvedValueOnce([]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        expect(screen.getByRole("radio", { name: "Exact" })).toBeChecked();
+        expect(screen.queryByRole("radio", { name: "10" })).not.toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "20" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "50" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "100" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Other" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("radio", { name: "20" }));
+        expect(screen.getByText("Change to give").parentElement).toHaveTextContent("7.50");
+        fireEvent.click(screen.getByRole("button", { name: "Take 12.50 in cash" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 6 is saved. Give back 7.50.");
+        expect(screen.getByRole("radio", { name: "Exact" })).toBeChecked();
+        expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: null });
+    });
+
+    it("shows Other and refuses insufficient or non-numeric amounts", async () => {
+        loaded([pot]);
+        renderApp("/till", { modules: [till] });
+        fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
+        fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+        expect(screen.getByLabelText("Amount given")).toBeInTheDocument();
+        expect(screen.getByText("Change to give").parentElement).toHaveTextContent("0.00");
+        fireEvent.change(screen.getByLabelText("Amount given"), { target: { value: "10" } });
+        expect(screen.getByText("Change to give").parentElement).toHaveTextContent("0.00");
+        fireEvent.click(screen.getByRole("button", { name: "Take 12.50 in cash" }));
+        expect(await screen.findByText("That is not enough")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Amount given"), { target: { value: "not a number" } });
+        fireEvent.click(screen.getByRole("button", { name: "Take 12.50 in cash" }));
+        expect(screen.getByText("That is not enough")).toBeInTheDocument();
+        expect(request).not.toHaveBeenCalledWith("POST", "/sales", expect.anything());
+    });
+
     it("posts a sale, clears the receipt, reloads and links to the saved sale", async () => {
         loaded([pot]);
         request.mockResolvedValueOnce({ id: 6 }).mockResolvedValueOnce([pot]).mockResolvedValueOnce([{ productId: 1, onHand: 8 }]).mockResolvedValueOnce([]);
         renderApp("/till", { modules: [till] });
         fireEvent.click(await screen.findByRole("button", { name: /Clay teapot/ }));
         fireEvent.change(screen.getByLabelText("Sale date"), { target: { value: "2027-01-31" } });
-        fireEvent.click(screen.getByRole("button", { name: "Finish sale" }));
-        expect(await screen.findByRole("status")).toHaveTextContent("Sale 6 is saved.");
+        fireEvent.click(screen.getByRole("button", { name: "Take 12.50 in cash" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 6 is saved. Give back 0.00.");
         expect(screen.getByRole("link", { name: "Open sale 6" })).toHaveAttribute("href", "/sales/6");
         expect(screen.getByText("Tap a product to start.")).toBeInTheDocument();
         expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: "2027-01-31", lines: [{ productId: 1, quantity: 1 }], discountCode: null });
@@ -63,7 +99,7 @@ describe("Till", () => {
         loaded([]);
         request.mockRejectedValueOnce(new Error("Add at least one line"));
         renderApp("/till", { modules: [till] });
-        fireEvent.click(await screen.findByRole("button", { name: "Finish sale" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Take 0.00 in cash" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Add at least one line");
 
         cleanup();
@@ -76,7 +112,7 @@ describe("Till", () => {
         loaded([pot]);
         request.mockRejectedValueOnce(new Error("Sale failed"));
         renderApp("/till", { modules: [till] });
-        fireEvent.click(await screen.findByRole("button", { name: "Finish sale" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Take 0.00 in cash" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Sale failed");
     });
 
@@ -129,8 +165,8 @@ describe("Till", () => {
         fireEvent.click(screen.getByRole("button", { name: "Use code" }));
         expect(await screen.findByText("Code not found")).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: /Clay teapot/ }));
-        fireEvent.click(screen.getByRole("button", { name: "Finish sale" }));
-        expect(await screen.findByRole("status")).toHaveTextContent("Sale 8 is saved.");
+        fireEvent.click(screen.getByRole("button", { name: "Take 12.50 in cash" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 8 is saved. Give back 0.00.");
         expect(request).toHaveBeenCalledWith("POST", "/sales", { soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: null });
         expect(screen.getByLabelText("Discount code")).toBeInTheDocument();
     });
@@ -182,8 +218,8 @@ describe("Till", () => {
         fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "SPRING" } });
         fireEvent.click(screen.getByRole("button", { name: "Use code" }));
         expect(await screen.findByText("Code SPRING")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Finish sale" }));
-        expect(await screen.findByRole("status")).toHaveTextContent("Sale 9 is saved.");
+        fireEvent.click(screen.getByRole("button", { name: "Take 11.25 in cash" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Sale 9 is saved. Give back 0.00.");
         expect(request).toHaveBeenCalledWith("POST", "/sales", {
             soldOn: todayText(), lines: [{ productId: 1, quantity: 1 }], discountCode: "SPRING",
         });

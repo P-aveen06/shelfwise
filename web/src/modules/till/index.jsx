@@ -15,6 +15,7 @@ import { todayText } from "../../today.js";
 import Receipt from "./Receipt.jsx";
 import HeldSales from "./HeldSales.jsx";
 import { changeQuantity } from "./receipt-lines.js";
+import CashPanel from "./CashPanel.jsx";
 
 const emptyColumns = [];
 
@@ -128,9 +129,13 @@ function TillPage() {
         }
     }
 
-    async function finishSale() {
+    async function finishSale(givenCents) {
         setSaleError(null);
         setSavedSale(null);
+        if (!Number.isFinite(givenCents) || givenCents < (discount?.payCents ?? totalCents)) {
+            setSaleError(new Error("That is not enough"));
+            return;
+        }
         try {
             const sale = await request("POST", "/sales", {
                 soldOn,
@@ -140,7 +145,7 @@ function TillPage() {
             setLines([]);
             setDiscount(null);
             setDiscountError(null);
-            setSavedSale(sale);
+            setSavedSale({ ...sale, changeCents: givenCents - (discount?.payCents ?? totalCents) });
             reload();
         } catch (failure) {
             setSaleError(failure);
@@ -176,14 +181,13 @@ function TillPage() {
                 </div>
                 <div className="till-side">
                     <Receipt lines={lines} date={soldOn} onQuantityChange={updateQuantity} discountCode={discount?.code} discountCents={discount?.discountCents} payCents={discount?.payCents} />
-                    <Notice>{saleError?.message}</Notice>
                     <Notice>{discountError?.message}</Notice>
                     <Notice>{holdError?.message}</Notice>
                     {discount ? <ActionButton variant="secondary" onClick={() => { setDiscount(null); setDiscountError(null); }}>Remove code {discount.code}</ActionButton> : <Form initialValues={{ code: "" }} submitLabel="Use code" onSubmit={checkCode}><Field label="Discount code" name="code" /></Form>}
                     <Field label="Sale date" name="soldOn" type="date" value={soldOn} onChange={(value) => { setSoldOn(value); if (discount) void recheckDiscount(discount.code, totalCents, value); }} />
-                    <ActionButton variant="primary" onClick={finishSale} onError={setSaleError}>Finish sale</ActionButton>
+                    <CashPanel key={totalCents} amountCents={discount?.payCents ?? totalCents} onTakeCash={finishSale} error={saleError?.message} />
                     <Form initialValues={{ name: "" }} submitLabel="Put on hold" onSubmit={putOnHold}><Field label="Hold for" name="name" /></Form>
-                    {savedSale ? <p role="status">Sale {savedSale.id} is saved. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
+                    {savedSale ? <p role="status">Sale {savedSale.id} is saved. Give back {centsToText(savedSale.changeCents)}. <Link to={`/sales/${savedSale.id}`}>Open sale {savedSale.id}</Link></p> : null}
                 </div>
             </div>
         </section>
